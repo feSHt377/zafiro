@@ -1,5 +1,12 @@
 # Copy to local.properties. Use absolute paths with forward slashes.
 # Local machine paths must not be committed.
+
+# Windows example (Android Studio defaults):
 sdk.dir=C:/Users/YOUR_NAME/AppData/Local/Android/Sdk
 java.home=C:/path/to/jdk-17
 python.executable=C:/path/to/Python311/python.exe
+
+# Linux / macOS example:
+# sdk.dir=/home/you/Android/Sdk
+# java.home=/usr/lib/jvm/java-17-openjdk-amd64
+# python.executable=/usr/bin/python3.11
