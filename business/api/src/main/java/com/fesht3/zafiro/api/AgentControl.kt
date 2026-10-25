@@ -60,6 +60,15 @@ interface AgentControl {
     }
 
     /**
+     * 停止当前回合并等待资源清理完成（无活跃回合时立即返回）。
+     *
+     * 用途：Compose 在生成中再次发送——新问题要作为下一轮插入对话，必须先等
+     * 当前回合的取消清理完成，否则 [Agent.stream] 会返回 [TurnStart.Busy]。
+     * 只负责停止，不发起新回合。
+     */
+    suspend fun stopAndAwait()
+
+    /**
      * 注册授权裁决者。同一实例重复注册为幂等。
      *
      * 调用面：

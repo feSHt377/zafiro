@@ -120,6 +120,33 @@ class HomeChatViewModelTest {
     }
 
     @Test
+    fun sendWhileGenerating_stopsCurrentRoundAndInsertsNewTurn() = runTest {
+        val fixture = fixture()
+        fixture.agent.streamResult = TurnStart.Started
+        fixture.vm.sendIntent(HomeChatIntent.InputChanged("first"))
+        runCurrent()
+        fixture.vm.sendIntent(HomeChatIntent.Send)
+        runCurrent()
+        // 第一轮仍在生成：输入第二问并发送，应先停止再插入新回合。
+        fixture.agent.publishStatus(AgentState.Generating(text = null))
+        runCurrent()
+        assertTrue(fixture.vm.uiStateFlow.value.isGenerating)
+
+        fixture.vm.sendIntent(HomeChatIntent.InputChanged("second"))
+        runCurrent()
+        fixture.vm.sendIntent(HomeChatIntent.Send)
+        advanceUntilIdle()
+
+        assertEquals(1, fixture.agent.stopCount)
+        assertEquals(listOf("first", "second"), fixture.agent.sentDrafts.map { it.text })
+        assertEquals("", fixture.vm.uiStateFlow.value.input)
+        assertEquals(
+            listOf("first", "second"),
+            fixture.vm.uiStateFlow.value.turns.map { it.userText },
+        )
+    }
+
+    @Test
     fun startupRestoreUsesAgentStateAndRestoresUiDraft() = runTest {
         val store = FakeHomeConversationStore(restoreOnStartup = true)
         store.createRecord("saved", "hello")

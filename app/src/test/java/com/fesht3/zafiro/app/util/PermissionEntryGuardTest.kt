@@ -75,7 +75,14 @@ class PermissionEntryGuardTest {
             .filter { it.isFile }
             .filter { it.extension in setOf("kt", "java", "py", "xml") }
             .filter { "src/main/" in it.path || "src/main" in it.path || it.name == "AndroidManifest.xml" }
-            .filterNot { "/build/" in it.path }
+            // 工具缓存不是源码：dev-env 把 GRADLE_USER_HOME 放在 .tools/gradle，
+            // 里面的 transformed/ AndroidManifest.xml 会被误判成业务私调。
+            .filterNot {
+                "/build/" in it.path ||
+                    "/.tools/" in it.path ||
+                    "/.gradle/" in it.path ||
+                    "/.git/" in it.path
+            }
             .forEach { file ->
                 val relative = file.relativeTo(repoRoot).path
                 file.readLines().forEachIndexed { index, line ->

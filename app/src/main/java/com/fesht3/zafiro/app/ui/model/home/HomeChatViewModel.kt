@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -428,6 +429,18 @@ class HomeChatViewModel internal constructor(
     }
 
     private suspend fun sendCurrentInput() {
+        val hasContent = currentState.input.isNotBlank() ||
+                currentState.pendingImages.isNotEmpty() ||
+                currentState.pendingFiles.isNotEmpty()
+        // 生成中再次发送：先打断当前回合（已产出内容保留），等取消清理完成后再
+        // 把新问题作为下一轮插入，否则 stream() 会撞上活跃回合返回 Busy。
+        if (hasContent && (currentState.isGenerating || agent.status.value.isRunning)) {
+            val stopped = withTimeoutOrNull(SEND_AFTER_STOP_TIMEOUT_MS) { agent.stopAndAwait() }
+            if (stopped == null) {
+                Logger.w(LOG_TAG, "send while generating: stop timed out, draft kept")
+                return
+            }
+        }
         agent.updateDraft { it.copy(text = currentState.input.trim()) }
         // stream() is synchronous; don't let it consume Pending images before AgentImpl finishes ingest.
         agent.draft.first { draft -> draft.images.none { it is DraftImage.Pending } }
@@ -709,6 +722,9 @@ class HomeChatViewModel internal constructor(
     companion object {
         private const val LOG_TAG = "niki914_zafiro_HomeChatState"
         private const val DRAFT_SAVE_DEBOUNCE_MS = 350L
+
+        /** 生成中再次发送时，等当前回合取消清理的上限；超时保留草稿让用户重试。 */
+        private const val SEND_AFTER_STOP_TIMEOUT_MS = 15_000L
     }
 }
 

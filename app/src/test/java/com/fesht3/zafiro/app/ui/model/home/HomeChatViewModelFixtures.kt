@@ -118,6 +118,10 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
         mutableStatus.value = AgentState.Idle()
     }
 
+    override suspend fun stopAndAwait() {
+        stop()
+    }
+
     override fun discard() {
         discardCount++
         mutableDraft.value = Draft()

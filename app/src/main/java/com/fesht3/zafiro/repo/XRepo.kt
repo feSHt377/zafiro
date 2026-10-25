@@ -63,11 +63,12 @@ object XRepo {
         context: Context,
         store: DomainSettingsStore = XIpcDomainSettingsStore(null)
     ) {
-        if (appContext == null) {
-            appContext = context.applicationContext ?: context
-            if (!installedStoreForTest) {
-                this.store = store
-            }
+        // 绑定最新 context：生产只在进程启动时调用一次，重复调用无副作用；测试里
+        // 保证每个用例自己的临时目录生效，而不是静默沿用上一个用例的 filesDir
+        //（用例顺序一变就会失败）。
+        appContext = context.applicationContext ?: context
+        if (!installedStoreForTest) {
+            this.store = store
         }
     }
 

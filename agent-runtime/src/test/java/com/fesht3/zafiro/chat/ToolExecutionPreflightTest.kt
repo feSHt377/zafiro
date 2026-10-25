@@ -382,6 +382,7 @@ private class FakeAgentControl(
 ) : AgentControl {
     override val status = MutableStateFlow<AgentState>(AgentState.Idle())
     override fun stop() {}
+    override suspend fun stopAndAwait() {}
     override fun addApprover(approver: Approver) {}
     override fun removeApprover(approver: Approver) {}
     override suspend fun decideApproval(request: ApprovalRequest): ApprovalDecision {

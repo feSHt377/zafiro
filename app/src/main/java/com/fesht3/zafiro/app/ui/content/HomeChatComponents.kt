@@ -451,9 +451,11 @@ fun LiquidChatComposer(
     pendingFiles: List<HomeChatFile> = emptyList(),
     onAttachImageClick: () -> Unit = {},
 ) {
-    val canSend = !isGenerating &&
-            (value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty())
-    val buttonEnabled = isGenerating || canSend
+    val hasDraft = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
+    // 生成中只有草稿为空时才显示停止；一旦输入，按钮回到发送态——点发送会打断
+    // 当前回合并把新问题作为下一轮插入（见 HomeChatViewModel.sendCurrentInput）。
+    val showStop = isGenerating && !hasDraft
+    val buttonEnabled = hasDraft || showStop
     val stopContentDescription = stringResource(R.string.ui_home_stop_content_description)
     val contentColor = if (buttonEnabled) {
         MaterialTheme.colorScheme.primary
@@ -500,11 +502,11 @@ fun LiquidChatComposer(
     fun sendButton() {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             ActionBarButton(
-                onClick = if (isGenerating) onStopClick else onSendClick,
+                onClick = if (showStop) onStopClick else onSendClick,
                 enabled = buttonEnabled,
                 modifier = Modifier.offset(x = 6.dp),
             ) {
-                if (isGenerating) {
+                if (showStop) {
                     LoadingIndicator(
                         modifier = Modifier
                             .size(28.dp)

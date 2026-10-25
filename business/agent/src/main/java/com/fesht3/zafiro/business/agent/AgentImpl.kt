@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.joinAll
@@ -42,6 +43,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 object AgentImpl : Agent {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * 当前 session 状态镜像（[conversation] / [draft] / [status]）的转发作用域。
+     * Unconfined：session flow 更新后这些 StateFlow 的 `.value` 必须立刻一致
+     * （ViewModel 与单测都在更新后直接读 `.value`，Default 下会有一段异步窗口）。
+     * 这里只做状态转发，重活（图片 ingest 等）仍留在 [scope]。
+     */
+    private val mirrorScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     /** 持久化端口：由 app 侧实现并在组合根 install。 */
     private fun store(): ConversationStore_Tmp = requireService()
@@ -79,11 +88,11 @@ object AgentImpl : Agent {
 
     override val conversation: StateFlow<Conversation> =
         currentSessionFlow.flatMapLatest { it.conversationFlow }
-            .stateIn(scope, SharingStarted.Eagerly, Conversation())
+            .stateIn(mirrorScope, SharingStarted.Eagerly, Conversation())
 
     override val draft: StateFlow<Draft> =
         currentSessionFlow.flatMapLatest { it.draftFlow }
-            .stateIn(scope, SharingStarted.Eagerly, Draft())
+            .stateIn(mirrorScope, SharingStarted.Eagerly, Draft())
 
     override val status: StateFlow<AgentState> =
         combine(
@@ -91,7 +100,7 @@ object AgentImpl : Agent {
             approvalFlow
         ) { engine, pending ->
             pending?.let { AgentState.WaitingApproval(it) } ?: engine
-        }.stateIn(scope, SharingStarted.Eagerly, AgentState.Idle())
+        }.stateIn(mirrorScope, SharingStarted.Eagerly, AgentState.Idle())
 
     init {
         // 监听当前前台 session 的草稿 Pending 项，自动转码落盘
@@ -202,6 +211,16 @@ object AgentImpl : Agent {
     override fun stop(id: ConversationId) {
         val session = sessions[id.value] ?: if (currentSession().id == id) currentSession() else null
         session?.let { stop(it) }
+    }
+
+    override suspend fun stopAndAwait() {
+        val session = currentSession()
+        // 终态事件会先于 finally 发布 Idle，所以不能只等 status；roundActive
+        // 在两个清理路径（自然结束 / 主动停止）里都是最后归零的信号。
+        if (session.roundActive.value && session.statusFlow.value.isRunning) {
+            stop(session)
+        }
+        session.roundActive.first { !it }
     }
 
     private fun stop(session: SessionContext) {

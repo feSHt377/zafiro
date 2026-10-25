@@ -49,7 +49,6 @@ import com.fesht3.zafiro.settings.model.LlmProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.SendChannel
@@ -179,7 +178,6 @@ object LLMController {
     // 这里转发当前实例的流，实例切换时重发射，观察者对实例切换透明。
     private val conversationForwardScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val conversationFlow = MutableStateFlow<Conversation?>(null)
-    private var sessionForwardJob: Job? = null
 
     /** 当前会话树快照（null = 无会话实例）。实例切换自动重发射。 */
     val currentConversation: StateFlow<Conversation?> get() = conversationFlow
@@ -225,8 +223,6 @@ object LLMController {
         okia = null
         sessionProtocol = null
         runtimeState = null
-        sessionForwardJob?.cancel()
-        sessionForwardJob = null
         conversationFlow.value = null
         toolRegistry.snapshot().forEach { toolRegistry.remove(it.descriptor.wireName) }
         inlineCustomPyTools.clear()
@@ -387,11 +383,16 @@ object LLMController {
      * 之后 open(restore) 恢复时树 id 从快照 id 取（对齐）。
      */
     suspend fun ensureSession(): String {
-        val current = okia
-        if (current == null || current.conversation.value.history.isNotEmpty()) {
-            return createNewSession()
+        if (runtimeState == null) {
+            // refresh 会顺手建出首个实例；这里先刷新再判定，避免再走
+            // createNewSession 多建一个实例、返回的树 id 与 currentConversation 不一致。
+            refresh()
         }
-        return current.conversation.value.id
+        val current = okia ?: return createNewSession()
+        if (current.conversation.value.history.isEmpty()) {
+            return current.conversation.value.id
+        }
+        return createNewSession()
     }
 
     /**
@@ -643,12 +644,16 @@ object LLMController {
         // 如果当前会话没有在活跃生成，则安全关闭；若仍有活跃回合则由其在后台自然完成，不抛异常闪退
         val current = okia
         if (current != null) {
+            okiaSessions.remove(current.conversation.value.id)
             runCatching { current.close() }.onFailure {
                 Logger.w(LOG_TAG, "close current okia on reset deferred: ${it.message}")
             }
         }
         okia = null
         sessionProtocol = null
+        // 对外状态流同步清空（Agent.discard 契约）：持久化器/UI 看到 null
+        // 才知道当前无会话；否则 reset 后仍会读到被丢弃实例的树。
+        conversationFlow.value = null
         Logger.i(LOG_TAG, "reset conversation done")
     }
 
@@ -707,6 +712,11 @@ object LLMController {
 
     /** 转发实例的 conversation StateFlow 到统一流（实例切换重发射），并向 allConversations 广播。 */
     private fun forwardConversation(session: Okia) {
+        // 先同步发布当前快照：ensureSession/openSession 返回后调用方立刻读
+        // currentConversation，不能等转发协程的首次 collect。
+        if (okia === session) {
+            conversationFlow.value = session.conversation.value
+        }
         conversationForwardScope.launch {
             session.conversation.collect {
                 if (okia === session) {
