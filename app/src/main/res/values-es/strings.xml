@@ -353,8 +353,16 @@
     <string name="mcp_error_headers_non_string">El valor del encabezado debe ser una cadena de texto</string>
     <string name="update_dialog_title">Nueva versión disponible</string>
     <string name="update_dialog_text">v%1$s ya está disponible. Se recomienda actualizar.</string>
-    <string name="update_dialog_confirm">Actualizar</string>
+    <string name="update_dialog_confirm">Descargar e instalar</string>
     <string name="update_dialog_cancel">Ahora no</string>
+    <string name="update_dialog_install">Instalar</string>
+    <string name="update_dialog_downloading">Descargando %1$d%%</string>
+    <string name="update_dialog_downloading_unknown">Descargando…</string>
+    <string name="update_dialog_cancel_download">Cancelar descarga</string>
+    <string name="update_dialog_retry">Reintentar</string>
+    <string name="update_dialog_download_failed">La descarga falló. Inténtalo de nuevo.</string>
+    <string name="update_dialog_install_failed">No se puede abrir el instalador</string>
+    <string name="update_dialog_open_release">Abrir la página de la versión</string>
 
     <!-- Notification strings -->
 

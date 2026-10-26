@@ -352,8 +352,16 @@
     <string name="mcp_error_headers_non_string">ヘッダーの値は文字列である必要があります</string>
     <string name="update_dialog_title">新しいバージョンが利用可能です</string>
     <string name="update_dialog_text">v%1$s がリリースされました。アップデートを推奨します</string>
-    <string name="update_dialog_confirm">アップデートへ</string>
+    <string name="update_dialog_confirm">ダウンロードしてインストール</string>
     <string name="update_dialog_cancel">後で</string>
+    <string name="update_dialog_install">インストール</string>
+    <string name="update_dialog_downloading">ダウンロード中 %1$d%%</string>
+    <string name="update_dialog_downloading_unknown">ダウンロード中…</string>
+    <string name="update_dialog_cancel_download">ダウンロードをキャンセル</string>
+    <string name="update_dialog_retry">再試行</string>
+    <string name="update_dialog_download_failed">ダウンロードに失敗しました。もう一度お試しください。</string>
+    <string name="update_dialog_install_failed">インストーラーを開けません</string>
+    <string name="update_dialog_open_release">リリースページを開く</string>
 
     <!-- Notification strings -->
 

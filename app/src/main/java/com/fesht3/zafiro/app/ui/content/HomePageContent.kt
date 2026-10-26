@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -95,6 +97,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.niki914.logging.Logger
 import com.niki914.uikit.base.BaseTheme
 import com.niki914.uikit.infra.LiquidDialog
@@ -133,6 +138,8 @@ import com.fesht3.zafiro.api.model.ApprovalDecision
 import com.fesht3.zafiro.api.model.ApprovalRequest
 import com.fesht3.zafiro.repo.UpdateCheckHolder
 import com.fesht3.zafiro.repo.UpdateCheckResult
+import com.fesht3.zafiro.repo.UpdateDownloadState
+import com.fesht3.zafiro.repo.UpdateInstaller
 import com.fesht3.zafiro.repo.XRepo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -149,6 +156,7 @@ private const val AUTO_FOCUS_RETRY_INTERVAL_MILLIS = 150L
 
 /** 附件入口的日志 TAG（只在相机失败这类异常路径上用）。 */
 private const val ATTACH_LOG_TAG = "niki914_zafiro_Attach"
+private const val UPDATE_LOG_TAG = "niki914_zafiro_Update"
 
 /** 图片多选的张数上限。远低于系统的 getPickImagesMaxLimit()，取一个够用且不炸上下文的数。 */
 private const val PHOTO_PICK_MAX_ITEMS = 10
@@ -441,7 +449,10 @@ fun HomePageContent(
     val dismissUpdateScope = rememberCoroutineScope()
     UpdateAvailableDialog(
         update = updateCheckResult,
-        onDismiss = { dismissUpdateScope.launch { UpdateCheckHolder.dismiss() } },
+        onDismiss = {
+            UpdateInstaller.reset()
+            dismissUpdateScope.launch { UpdateCheckHolder.dismiss() }
+        },
     )
 
     when (val request = uiState.pendingApproval) {
@@ -463,15 +474,93 @@ fun HomePageContent(
 }
 
 /**
- * 更新弹窗：标题 + 版本提示 + GitHub release 原文（markdown，可滚动）。
- * 只负责展示；"同一版本只弹一次" 的记账在 [UpdateCheckHolder.dismiss]。
+ * 更新弹窗：标题 + 版本提示 + release 原文 + 下载进度。
+ * "下载并安装" 把 APK 下到私有缓存，完成后自动拉起系统安装器；
+ * "同一版本只弹一次" 的记账在 [UpdateCheckHolder.dismiss]。
  */
 @Composable
 private fun UpdateAvailableDialog(
     update: UpdateCheckResult?,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val downloadState by UpdateInstaller.state.collectAsState()
+    val downloading = downloadState as? UpdateDownloadState.Downloading
+    val ready = downloadState as? UpdateDownloadState.Ready
+    val failed = downloadState as? UpdateDownloadState.Failed
+    // 一次下载只自动弹一次安装器：旋转不该重复弹，重新下载则允许再弹
+    var launchedApk by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun openInstaller(apk: File) {
+        val opened = runCatching { context.startActivity(UpdateInstaller.installIntent(context, apk)) }
+        if (opened.isFailure) {
+            Logger.w(UPDATE_LOG_TAG, "open installer failed error=${opened.exceptionOrNull()?.message}")
+            Toast.makeText(context, R.string.update_dialog_install_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // 未知来源授权页返回后接着下载，用户不用再点一次
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (update != null && UpdateInstaller.canInstallPackages(context)) {
+            UpdateInstaller.start(context, update)
+        }
+    }
+
+    LaunchedEffect(downloading != null) {
+        if (downloading != null) launchedApk = null
+    }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    // 下载完成即自动拉起安装器，但只有界面真的在前台时才拉：
+    // 后台 startActivity 会被系统静默拦掉，拦掉之后这次更新就再也不会自动弹了
+    fun autoInstall() {
+        val apk = ready?.apk ?: return
+        if (launchedApk == apk.absolutePath) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        launchedApk = apk.absolutePath
+        openInstaller(apk)
+    }
+
+    LaunchedEffect(ready?.apk?.absolutePath) {
+        autoInstall()
+    }
+
+    // 停在后台时下载完，等用户切回来再接上
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { autoInstall() }
+
+    fun startDownload() {
+        val target = update ?: return
+        when {
+            downloading != null -> Unit
+            ready != null -> openInstaller(ready.apk)
+            target.apkUrl == null -> {
+                target.releaseUrl?.takeIf { it.isNotBlank() }?.let(uriHandler::openUri)
+                onDismiss()
+            }
+            !UpdateInstaller.canInstallPackages(context) -> {
+                val opened = runCatching {
+                    permissionLauncher.launch(UpdateInstaller.installPermissionIntent(context))
+                }
+                if (opened.isFailure) {
+                    Logger.w(
+                        UPDATE_LOG_TAG,
+                        "open install permission failed error=${opened.exceptionOrNull()?.message}",
+                    )
+                    Toast.makeText(context, R.string.update_dialog_install_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+            else -> UpdateInstaller.start(context, target)
+        }
+    }
+
+    val progress = downloading
+        ?.takeIf { it.totalBytes > 0 }
+        ?.let { (it.downloadedBytes.toFloat() / it.totalBytes).coerceIn(0f, 1f) }
+
     LiquidDialog(
         visible = update?.hasUpdate == true,
         onDismissRequest = onDismiss,
@@ -496,33 +585,72 @@ private fun UpdateAvailableDialog(
             )
         },
         content = {
-            val notes = update?.releaseNotes.orEmpty()
-            if (notes.isNotBlank()) {
-                // 说明单独限高滚动，标题与按钮常驻
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    AssistantOutputText(notes)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (downloading != null) {
+                    if (progress != null) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Text(
+                        text = if (progress != null) {
+                            stringResource(R.string.update_dialog_downloading, (progress * 100).toInt())
+                        } else {
+                            stringResource(R.string.update_dialog_downloading_unknown)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (failed != null) {
+                    Text(
+                        text = stringResource(R.string.update_dialog_download_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                val notes = update?.releaseNotes.orEmpty()
+                if (notes.isNotBlank()) {
+                    // 说明单独限高滚动，标题与按钮常驻
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        AssistantOutputText(notes)
+                    }
                 }
             }
         },
         actions = {
+            val confirmText = when {
+                ready != null -> stringResource(R.string.update_dialog_install)
+                downloading != null -> stringResource(R.string.update_dialog_downloading_unknown)
+                update?.apkUrl == null -> stringResource(R.string.update_dialog_open_release)
+                failed != null -> stringResource(R.string.update_dialog_retry)
+                else -> stringResource(R.string.update_dialog_confirm)
+            }
             MaterialTintLiquidButton(
-                text = stringResource(R.string.update_dialog_confirm),
-                onClick = {
-                    update?.releaseUrl?.takeIf { it.isNotBlank() }
-                        ?.let(uriHandler::openUri)
-                    onDismiss()
-                },
+                text = confirmText,
+                onClick = ::startDownload,
+                enabled = downloading == null,
                 modifier = Modifier.weight(1f),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
             MaterialTintLiquidButton(
-                text = stringResource(R.string.update_dialog_cancel),
+                text = if (downloading != null) {
+                    stringResource(R.string.update_dialog_cancel_download)
+                } else {
+                    stringResource(R.string.update_dialog_cancel)
+                },
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,

@@ -17,9 +17,12 @@ import okhttp3.Request
 data class UpdateCheckResult(
     val hasUpdate: Boolean,
     val remoteVersion: String?,
+    /** release 页地址；没有可下载的 APK 时靠它兜底。 */
     val releaseUrl: String?,
     /** GitHub release 正文原文（markdown）；为 null 时弹窗只显示标题与提示行。 */
     val releaseNotes: String?,
+    /** release 里 APK 资产的直链；为 null 时只能跳浏览器。 */
+    val apkUrl: String?,
 )
 
 object UpdateCheckHolder {
@@ -103,8 +106,20 @@ private object UpdateCheckApi {
             remoteVersion = remoteVersion,
             releaseUrl = releaseUrl,
             releaseNotes = releaseNotes?.takeIf { it.isNotEmpty() },
+            apkUrl = findApkUrl(obj),
         )
     }
+
+    /** release 资产里第一个 .apk 的下载直链；CI 只产出一个 APK，不需要按名字挑。 */
+    private fun findApkUrl(release: JsonObject): String? =
+        (release["assets"] as? JsonArray)
+            ?.filterIsInstance<JsonObject>()
+            ?.firstOrNull {
+                it["name"]?.jsonPrimitive?.contentOrNull?.endsWith(".apk", ignoreCase = true) == true
+            }
+            ?.get("browser_download_url")
+            ?.jsonPrimitive
+            ?.contentOrNull
 
     private fun fetchLatestRelease(): String? = fetch(GITHUB_API_LATEST)
 
@@ -142,5 +157,6 @@ private object UpdateCheckApi {
             remoteVersion = null,
             releaseUrl = null,
             releaseNotes = null,
+            apkUrl = null,
         )
 }
