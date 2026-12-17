@@ -11,6 +11,8 @@ data class LlmRuntimeSnapshot(
 )
 
 data class ResolvedLlmConfig(
+    /** ProviderSpec.id（运行时的供应商标识）；用于提供商专属的路由请求头。 */
+    val provider: String = "",
     val endpoint: String,
     val apiKey: String,
     val model: String,

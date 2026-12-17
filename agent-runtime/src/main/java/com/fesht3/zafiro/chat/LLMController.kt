@@ -269,6 +269,7 @@ object LLMController {
                     "mcpServers=${resolvedTools.mcpServers.size}"
         )
         val configWithoutRuntimePrompt = ResolvedLlmConfig(
+            provider = llmConfig.provider,
             endpoint = llmConfig.endpoint,
             apiKey = llmConfig.apiKey,
             model = llmConfig.model,
@@ -290,6 +291,11 @@ object LLMController {
             endpoint = configWithoutRuntimePrompt.endpoint
             apiKey = configWithoutRuntimePrompt.apiKey
             model = configWithoutRuntimePrompt.model
+            // 提供商专属头随配置热更新：同协议切 Provider 时实例复用，头不能残留旧值
+            headers = providerHeaders(
+                configWithoutRuntimePrompt.provider,
+                activeSession.conversation.value.id,
+            )
             // 热更新超时/重试策略：实例复用时也要跟随设置变化，否则改设置要冷启才生效
             idleTimeoutSeconds = configWithoutRuntimePrompt.idleTimeoutSeconds
                 ?: NO_IDLE_TIMEOUT_SECONDS
@@ -754,7 +760,7 @@ object LLMController {
         val endpoint = config.endpoint.ifBlank { protocolDefaultEndpointFallback(protocol) }
         val wireProtocol = wireProtocolFor(protocol)
         val saver = ensureImageSaver()
-        return Okia.open(wireProtocol, restore) {
+        val session = Okia.open(wireProtocol, restore) {
             this.endpoint = endpoint
             apiKey = config.apiKey
             model = config.model
@@ -774,7 +780,23 @@ object LLMController {
             thinkingLevel = config.thinkingLevel
             proxy = config.proxy
         }
+        // 会话 id 在 open 内才确定（新对话随机生成、恢复对话沿用快照），开完补头
+        session.update {
+            headers = providerHeaders(config.provider, session.conversation.value.id)
+        }
+        return session
     }
+
+    /**
+     * 提供商专属请求头。
+     * OpenCode Go 要求每次请求带稳定的 `x-opencode-session`（按对话区分路由/缓存），
+     * 缺失时直接被拒（MissingSessionID）；同时按官方要求用自己的 User-Agent 标识客户端。
+     */
+    private fun providerHeaders(provider: String, conversationId: String): Map<String, String> =
+        if (provider == "opencode") mapOf(
+            "x-opencode-session" to conversationId,
+            "User-Agent" to "Zafiro",
+        ) else emptyMap()
 
     // ── T2a 工具注册 ────────────────────────────────────────────────────────
 

@@ -199,7 +199,7 @@ sealed interface HomeChatIntent {
 
     /**
      * 相机拍完（uri 是给相机写的 FileProvider 临时文件，path 是它在 cache 里的位置）。
-     * 与 [ImageAttached] 的差别：原图在**我们自己的 cache** 里，ingest 完成后要把它删掉。
+     * 与 [ImageAttached] 的差别：原图在**我们自己的 cache** 里，先存相册，ingest 后删掉。
      */
     data class CameraCaptured(val uri: String, val path: String) : HomeChatIntent
     data object StopGenerating : HomeChatIntent

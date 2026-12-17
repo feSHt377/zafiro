@@ -81,6 +81,63 @@ class LLMControllerOkiaTest {
         assertEquals(listOf(LlmProtocol.DeepSeek), capturedProtocols)
     }
 
+    // OpenCode Go 以 x-opencode-session 做会话级路由；缺头请求会被拒（MissingSessionID）
+    @Test
+    fun refresh_setsOpenCodeSessionHeaderToConversationId() = runTest {
+        installRuntimeSettingsGatewayForTest(
+            FakeRuntimeSettingsGateway(
+                llmConfig = validLlmConfig(
+                    provider = "opencode",
+                    protocol = LlmProtocol.OpenAiChatCompletions.wireId,
+                )
+            )
+        )
+        LLMController.okiaFactory = LLMController.OkiaFactory { _, restore, _ ->
+            openOkiaWithStubLoop(
+                stubLoop(emptyList(), TurnResult.Completed(CompletionReason.Stop)),
+                restore
+            )
+        }
+
+        LLMController.refresh()
+
+        val session = LLMController.okia!!
+        val headers = session.config().headers
+        assertEquals(session.conversation.value.id, headers["x-opencode-session"])
+        assertNotNull(headers["User-Agent"])
+    }
+
+    // 同协议切 Provider 复用 Okia 实例：OpenCode 的会话头不能残留到别的 Provider
+    @Test
+    fun refresh_clearsOpenCodeSessionHeaderAfterProviderSwitch() = runTest {
+        val gateway = installRuntimeSettingsGatewayForTest(
+            FakeRuntimeSettingsGateway(
+                llmConfig = validLlmConfig(
+                    provider = "opencode",
+                    protocol = LlmProtocol.OpenAiChatCompletions.wireId,
+                )
+            )
+        )
+        LLMController.okiaFactory = LLMController.OkiaFactory { _, restore, _ ->
+            openOkiaWithStubLoop(
+                stubLoop(emptyList(), TurnResult.Completed(CompletionReason.Stop)),
+                restore
+            )
+        }
+
+        LLMController.refresh()
+        assertNotNull(LLMController.okia?.config()?.headers?.get("x-opencode-session"))
+
+        gateway.llmConfig = validLlmConfig(
+            provider = "openrouter",
+            protocol = LlmProtocol.OpenAiChatCompletions.wireId,
+        )
+        LLMController.refresh()
+
+        val headers = LLMController.okia?.config()?.headers
+        assertTrue(headers.isNullOrEmpty())
+    }
+
     @Test
     fun refresh_appliesTimeoutAndRetryToExistingSessionHot() = runTest {
         // 实例复用路径（协议不变）：改设置后 refresh() 应热更新 idle timeout / retry policy，

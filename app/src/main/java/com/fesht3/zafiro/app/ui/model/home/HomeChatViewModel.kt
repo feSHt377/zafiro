@@ -17,6 +17,7 @@ import com.fesht3.zafiro.app.conversation.ConversationFormatter
 import com.fesht3.zafiro.app.conversation.ForkKind
 import com.fesht3.zafiro.app.ui.model.TextPacer
 import com.fesht3.zafiro.app.ui.model.configSummaries
+import com.fesht3.zafiro.business.application.ApplicationService
 import com.fesht3.zafiro.business.files.FileAttachResult
 import com.fesht3.zafiro.business.files.FilesService
 import com.fesht3.zafiro.repo.LlmConfigsDocument
@@ -409,23 +410,32 @@ class HomeChatViewModel internal constructor(
     }
 
     /**
-     * 相机拍完：先走既有图片链路，等 ingest 把字节拷进沙箱之后再删 cache 里那份原图。
+     * 相机拍完：先把原图存进相册，再走既有图片链路，等 ingest 把字节拷进沙箱之后再删
+     * cache 里那份原图。
      *
      * 不能像入口层那样当场删：那时字节还没被拷走，删了就没源可读了。
-     * ingest 失败也删：它只是给相机写字节的落点，留着就是重复占盘，而 cache 目录
-     * 不归任何清理逻辑管。
+     * 相册保存成功时，ingest 失败也删（照片已在相册，cache 只是重复占盘）；
+     * 两边都没成功时保留 cache 原图，避免照片彻底丢失。
      */
     private suspend fun attachCameraImage(uri: String, path: String) {
+        val appContext = requireService<ApplicationService>().getApplication()
+        val source = File(path)
+        val savedToGallery = saveCameraCaptureToGallery(appContext, source)
         val before = agent.draft.value.images.count { it is DraftImage.Ready }
         attachImage(uri)
         val settled = agent.draft.first { draft ->
             draft.images.none { it is DraftImage.Pending && it.uri == uri }
         }
-        if (settled.images.count { it is DraftImage.Ready } == before) {
-            Logger.w(LOG_TAG, "camera ingest failed uri=$uri")
+        val attached = settled.images.count { it is DraftImage.Ready } > before
+        if (!attached) {
+            Logger.w(LOG_TAG, "camera ingest failed uri=$uri savedToGallery=$savedToGallery")
         }
-        runCatching { File(path).delete() }
-            .onFailure { Logger.w(LOG_TAG, "camera temp file delete failed path=$path") }
+        if (attached || savedToGallery) {
+            runCatching { source.delete() }
+                .onFailure { Logger.w(LOG_TAG, "camera temp file delete failed path=$path") }
+        } else {
+            Logger.w(LOG_TAG, "camera capture kept in cache path=$path")
+        }
     }
 
     private suspend fun sendCurrentInput() {

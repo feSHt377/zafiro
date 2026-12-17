@@ -1,9 +1,9 @@
 package com.fesht3.zafiro.app.ui.content
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
 import android.widget.Toast
@@ -835,7 +835,10 @@ private fun HomePageContentBody(
     // 附件入口：加号 → 选项单（Photos / Camera / File / Folder）。
     val context = LocalContext.current
     var attachSheetVisible by remember { mutableStateOf(false) }
-    var pendingCapture by remember { mutableStateOf<CameraTarget?>(null) }
+    // 只存相机输出文件名，必须用 rememberSaveable 跨 Activity 重建保留：
+    // 拍摄时系统相机常触发配置变化（横竖屏），回来时本页重建、普通 remember 归零，
+    // 结果回调找不到输出目标就只能把刚拍的照片丢掉。文件名可重建 File 与 FileProvider uri。
+    var pendingCaptureName by rememberSaveable { mutableStateOf<String?>(null) }
 
     // 系统图片选择器（photo picker，无权限）：可多选，选完逐张 ingest 落盘 → pendingImages
     val photoPicker = rememberLauncherForActivityResult(
@@ -864,7 +867,7 @@ private fun HomePageContentBody(
     }
 
     // 系统相机：输出目标是我们自己 cache 里的临时文件（FileProvider uri）。
-    // 删那个临时文件由 VM 在 ingest 完成之后做，这里不能当场删（原文件还没被拷走）。
+    // 删那个临时文件由 VM 在存相册 / ingest 之后做，这里不能当场删（原文件还没被拷走）。
     //
     // 为什么不用 MediaStore：官方 TakePicture contract 只塞 EXTRA_OUTPUT，本就不带
     // URI 授权；补上 clipData + grant 之后依然不行——我们刚 insert 的记录是
@@ -874,13 +877,18 @@ private fun HomePageContentBody(
     val takePicture = rememberLauncherForActivityResult(
         contract = GrantingTakePicture(),
     ) { result ->
-        val target = pendingCapture
-        pendingCapture = null
-        if (result.resultCode == Activity.RESULT_OK && target != null) {
+        val target = pendingCaptureName?.let { cameraTargetFor(context, it) }
+        pendingCaptureName = null
+        // 以输出文件有没有字节为准，不只看 resultCode：相机返回 OK 却忽略 EXTRA_OUTPUT
+        // 的情况存在，未写成时再退到结果里的缩略图，别让照片无声消失。
+        val hasPhoto = target != null && (
+            runCatching { target.file.length() > 0L }.getOrDefault(false) ||
+                saveCaptureThumbnail(result, target)
+        )
+        if (target != null && hasPhoto) {
             onCameraCaptured(target.uri.toString(), target.file.path)
         } else {
-            // 相机没写成（用户取消 / 相机拒绝）：清掉临时文件
-            Logger.w(ATTACH_LOG_TAG, "camera result not ok resultCode=${result.resultCode}")
+            Logger.w(ATTACH_LOG_TAG, "camera produced no photo resultCode=${result.resultCode}")
             target?.file?.let { runCatching { it.delete() } }
         }
     }
@@ -1109,8 +1117,12 @@ private fun HomePageContentBody(
                         if (target == null) {
                             Logger.w(ATTACH_LOG_TAG, "camera: output target unavailable")
                         } else {
-                            pendingCapture = target
-                            takePicture.launch(target.uri)
+                            pendingCaptureName = target.file.name
+                            runCatching { takePicture.launch(target.uri) }.onFailure {
+                                pendingCaptureName = null
+                                Logger.w(ATTACH_LOG_TAG, "camera launch failed error=${it.message}")
+                                runCatching { target.file.delete() }
+                            }
                         }
                     }
                 },
@@ -1131,7 +1143,7 @@ private fun HomePageContentBody(
 }
 
 /**
- * 相机输出目标：FileProvider 的 uri（给相机写）+ 它背后的临时文件（ingest 完成后删）。
+ * 相机输出目标：FileProvider 的 uri（给相机写）+ 它背后的临时文件（存相册 / ingest 后删）。
  * 文件落在 `cacheDir/capture/`（见 `res/xml/file_paths.xml`）。
  */
 private data class CameraTarget(val uri: Uri, val file: File)
@@ -1174,12 +1186,10 @@ private val IMPORTABLE_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "g
 /** 与图片管线的 `ImageFormat.MAX_IMAGE_BYTES` 同口径（那个常数在 agent-runtime 内部）。 */
 private const val IMAGE_MAX_BYTES = 12 * 1024 * 1024L
 
-/**
- * 造一个相机可以写的输出目标。路径与 provider 都对不上时返回 null（理论上不会）。
- */
-private fun createCameraTarget(context: Context): CameraTarget? = runCatching {
+/** 用保存下来的文件名重建 File 与 FileProvider uri（Activity 重建后对象已丢，名字还在）。 */
+private fun cameraTargetFor(context: Context, fileName: String): CameraTarget? = runCatching {
     val dir = File(context.cacheDir, CAMERA_CAPTURE_DIR).apply { mkdirs() }
-    val file = File(dir, "zafiro_capture_${System.currentTimeMillis()}.jpg")
+    val file = File(dir, fileName)
     CameraTarget(
         uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file),
         file = file,
@@ -1187,6 +1197,26 @@ private fun createCameraTarget(context: Context): CameraTarget? = runCatching {
 }.onFailure {
     Logger.w(ATTACH_LOG_TAG, "camera target create failed error=${it.message}")
 }.getOrNull()
+
+/** 造一个相机可以写的输出目标。路径与 provider 都对不上时返回 null（理论上不会）。 */
+private fun createCameraTarget(context: Context): CameraTarget? =
+    cameraTargetFor(context, "zafiro_capture_${System.currentTimeMillis()}.jpg")
+
+/**
+ * 最后的兜底：相机忽略 EXTRA_OUTPUT 时会在结果 intent 里塞一张缩略图（extras "data"）。
+ * 把它写进目标文件，后续相册保存与 ingest 链路都能照常走，原图缺失也胜过丢照片。
+ */
+private fun saveCaptureThumbnail(result: ActivityResult, target: CameraTarget): Boolean {
+    val thumbnail = result.data?.extras?.get("data") as? Bitmap ?: return false
+    return runCatching {
+        target.file.outputStream().use { out ->
+            thumbnail.compress(Bitmap.CompressFormat.JPEG, 95, out)
+        }
+        target.file.length() > 0L
+    }.onFailure {
+        Logger.w(ATTACH_LOG_TAG, "camera thumbnail fallback failed error=${it.message}")
+    }.getOrDefault(false)
+}
 
 /**
  * 带写授权的 [ActivityResultContract]。
