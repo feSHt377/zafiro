@@ -138,6 +138,39 @@ class LLMControllerOkiaTest {
         assertTrue(headers.isNullOrEmpty())
     }
 
+    // 同协议切配置复用 Okia 实例：视觉开关必须热更新，否则已有对话切到视觉模型后
+    // 图片仍按不支持处理（regen / 切模型后无图像识别）
+    @Test
+    fun refresh_hotUpdatesSupportsImagesForReusedSession() = runTest {
+        val gateway = installRuntimeSettingsGatewayForTest(
+            FakeRuntimeSettingsGateway(
+                llmConfig = validLlmConfig(
+                    protocol = LlmProtocol.OpenAiChatCompletions.wireId,
+                    supportsImages = false,
+                )
+            )
+        )
+        LLMController.okiaFactory = LLMController.OkiaFactory { _, restore, _ ->
+            openOkiaWithStubLoop(
+                stubLoop(emptyList(), TurnResult.Completed(CompletionReason.Stop)),
+                restore
+            )
+        }
+
+        LLMController.refresh()
+        val session = LLMController.okia!!
+        assertTrue(!session.config().supportsImages)
+
+        gateway.llmConfig = validLlmConfig(
+            protocol = LlmProtocol.OpenAiChatCompletions.wireId,
+            supportsImages = true,
+        )
+        LLMController.refresh()
+
+        assertTrue(LLMController.okia === session)
+        assertTrue(session.config().supportsImages)
+    }
+
     @Test
     fun refresh_appliesTimeoutAndRetryToExistingSessionHot() = runTest {
         // 实例复用路径（协议不变）：改设置后 refresh() 应热更新 idle timeout / retry policy，
@@ -558,6 +591,7 @@ class LLMControllerOkiaTest {
         idleTimeoutSeconds: Long? = 60L,
         retryMaxAttempts: Int = 3,
         maxTokens: Int = 128_000,
+        supportsImages: Boolean = false,
     ): RuntimeLlmConfig {
         return RuntimeLlmConfig(
             provider = provider,
@@ -568,6 +602,7 @@ class LLMControllerOkiaTest {
             idleTimeoutSeconds = idleTimeoutSeconds,
             retryMaxAttempts = retryMaxAttempts,
             maxTokens = maxTokens,
+            supportsImages = supportsImages,
         )
     }
 

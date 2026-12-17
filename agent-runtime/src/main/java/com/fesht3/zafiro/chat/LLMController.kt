@@ -304,6 +304,10 @@ object LLMController {
             maxTokens = configWithoutRuntimePrompt.maxTokens
             // 思考强度热更新：与超时/重试同层（实例复用时跟随设置变化）
             thinkingLevel = configWithoutRuntimePrompt.thinkingLevel
+            // 视觉开关热更新：同协议切配置/模型时实例复用，不更新会一直沿用会话创建时
+            // 的旧值（已有对话切到视觉模型后图片仍被降级成文本注记）
+            supportsImages = this@LLMController.imageLoader != null &&
+                configWithoutRuntimePrompt.supportsImages
             // 代理热更新：buildLoopRequest 每次请求读 config.proxy 并同步到引擎
             proxy = configWithoutRuntimePrompt.proxy
             // T2b：MCP 服务器配置进 OKIA（McpDiscovery 发现后注册进同一 toolRegistry）
