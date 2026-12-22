@@ -23,8 +23,8 @@ android {
         applicationId = "com.fesht3.zafiro"
         minSdk = 26
         targetSdk = 34
-        versionName = "2.4.3"
-        versionCode = 20
+        versionName = "2.4.4"
+        versionCode = 21
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
