@@ -552,4 +552,8 @@
     <string name="ui_conversation_status_thinking">思考中</string>
     <string name="ui_conversation_status_tool">执行中</string>
     <string name="ui_conversation_status_approval">待审批</string>
+    <string name="ui_settings_general_adaptive_tablet_layout">平板与宽屏布局</string>
+    <string name="ui_settings_general_adaptive_tablet_layout_summary">窗口宽度达到平板比例时自动显示侧边栏并采用横屏排版；关闭后始终保持手机布局</string>
+    <string name="ui_sidebar_recent_conversations">最近对话</string>
+    <string name="ui_sidebar_all_conversations">全部对话</string>
 </resources>

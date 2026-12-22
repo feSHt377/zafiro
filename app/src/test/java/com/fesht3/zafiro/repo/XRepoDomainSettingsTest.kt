@@ -57,7 +57,7 @@ class XRepoDomainSettingsTest {
     fun hydrateSettingsBackfillsAllReactiveFlows() = runTest {
         val store = FakeDomainSettingsStore(
             StoreDescriptorRegistry.APP_STATE_ID to
-                """{"keep_screen_on":false,"always_show_message_actions":false,"floating_ball_enabled":true,"resident_notification_enabled":true,"floating_ball_auto_expand":false}""",
+                """{"keep_screen_on":false,"always_show_message_actions":false,"floating_ball_enabled":true,"resident_notification_enabled":true,"floating_ball_auto_expand":false,"adaptive_tablet_layout":false}""",
         )
         XRepo.installStoreForTest(store)
         XRepo.init(context)
@@ -68,6 +68,7 @@ class XRepoDomainSettingsTest {
         assertFalse(XRepo.floatingBallEnabledSetting.value)
         assertFalse(XRepo.residentNotificationEnabledSetting.value)
         assertTrue(XRepo.floatingBallAutoExpandSetting.value)
+        assertTrue(XRepo.adaptiveTabletLayoutSetting.value)
 
         XRepo.hydrateSettings()
 
@@ -76,6 +77,20 @@ class XRepoDomainSettingsTest {
         assertTrue(XRepo.floatingBallEnabledSetting.value)
         assertTrue(XRepo.residentNotificationEnabledSetting.value)
         assertFalse(XRepo.floatingBallAutoExpandSetting.value)
+        assertFalse(XRepo.adaptiveTabletLayoutSetting.value)
+    }
+
+    @Test
+    fun adaptiveTabletLayoutPersistsAndUpdatesFlow() = runTest {
+        val store = FakeDomainSettingsStore()
+        XRepo.installStoreForTest(store)
+        XRepo.init(context)
+
+        assertTrue(XRepo.adaptiveTabletLayoutSetting.value)
+        XRepo.setAdaptiveTabletLayout(false)
+
+        assertFalse(XRepo.adaptiveTabletLayoutSetting.value)
+        assertFalse(XRepo.adaptiveTabletLayout())
     }
 
     @Test

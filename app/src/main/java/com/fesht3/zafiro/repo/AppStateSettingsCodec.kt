@@ -61,6 +61,9 @@ internal data class AppStateSettings(
     /** Assistant Markdown 字号倍率；主界面双指捏合调整。 */
     @SerialName("markdown_scale")
     val markdownScale: Float = MARKDOWN_SCALE_DEFAULT,
+    /** 窗口宽度达到平板阈值时，是否自动切换为侧边栏宽屏布局。 */
+    @SerialName("adaptive_tablet_layout")
+    val adaptiveTabletLayout: Boolean = true,
 )
 
 internal object AppStateSettingsCodec {

@@ -3,12 +3,15 @@ package com.fesht3.zafiro.app.ui.model.home
 import com.fesht3.zafiro.api.model.ApprovalDecision
 import com.fesht3.zafiro.api.model.ApprovalRequest
 import com.fesht3.zafiro.app.conversation.ConversationRecord
+import com.fesht3.zafiro.app.conversation.ConversationSummary
 import com.fesht3.zafiro.app.conversation.ForkKind
 import com.fesht3.zafiro.app.conversation.ForkResult
 import com.fesht3.zafiro.app.ui.model.SavedConfigSummary
 import com.fesht3.zafiro.chat.LlmErrorCode
 
 internal interface HomeConversationStore {
+    /** 已保存会话摘要，按最近更新倒序。 */
+    suspend fun listConversations(): List<ConversationSummary>
     suspend fun lastOpenedConversationId(): String
     suspend fun setLastOpenedConversationId(value: String)
     suspend fun loadLastConversationOnStartup(): Boolean
@@ -202,6 +205,17 @@ sealed interface HomeChatIntent {
      * 与 [ImageAttached] 的差别：原图在**我们自己的 cache** 里，先存相册，ingest 后删掉。
      */
     data class CameraCaptured(val uri: String, val path: String) : HomeChatIntent
+
+    /**
+     * 系统分享面板送来的内容：图片走图片管线，其余流复制进私有目录做文件引用，
+     * 文本 / 链接追加到当前对话的输入框。
+     */
+    data class ReceiveShare(
+        val imageUris: List<String> = emptyList(),
+        val fileUris: List<String> = emptyList(),
+        val text: String? = null,
+    ) : HomeChatIntent
+
     data object StopGenerating : HomeChatIntent
     data object NewConversation : HomeChatIntent
     data class LoadConversation(val id: String) : HomeChatIntent

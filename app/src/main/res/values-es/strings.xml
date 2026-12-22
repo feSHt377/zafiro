@@ -553,4 +553,8 @@
     <string name="ui_conversation_status_thinking">Pensando</string>
     <string name="ui_conversation_status_tool">Ejecutando</string>
     <string name="ui_conversation_status_approval">Aprobación pendiente</string>
+    <string name="ui_settings_general_adaptive_tablet_layout">Diseño para tablet y pantallas anchas</string>
+    <string name="ui_settings_general_adaptive_tablet_layout_summary">Mostrar automáticamente la barra lateral y el diseño horizontal cuando el ancho de la ventana alcance el de una tablet. Desactívalo para mantener el diseño de teléfono.</string>
+    <string name="ui_sidebar_recent_conversations">Conversaciones recientes</string>
+    <string name="ui_sidebar_all_conversations">Todas las conversaciones</string>
 </resources>

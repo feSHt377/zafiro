@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.niki914.uikit.infra.nav.Page
 import com.fesht3.zafiro.app.R
@@ -119,9 +118,9 @@ data object HomePage : ZafiroPage {
     override val routeKey: String = "home"
     override val titleSpec: PageTitleSpec = ResTitle(R.string.ui_home_title)
     override val leftAction: TopBarActionSpec? = null
-    override val rightAction: TopBarActionSpec = TopBarActionSpec(
-        icon = Icons.Default.MoreHoriz,
-    )
+    // 右上「更多」由 Home 页的 PageChrome menuItems 驱动；侧边栏模式下菜单为空
+    // 时不应残留一个无响应的图标。
+    override val rightAction: TopBarActionSpec? = null
 }
 
 data object ConversationHistoryPage : ZafiroPage {

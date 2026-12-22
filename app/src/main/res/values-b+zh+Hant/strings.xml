@@ -537,4 +537,8 @@
     <string name="ui_conversation_status_thinking">思考中</string>
     <string name="ui_conversation_status_tool">執行中</string>
     <string name="ui_conversation_status_approval">待審批</string>
+    <string name="ui_settings_general_adaptive_tablet_layout">平板與寬螢幕佈局</string>
+    <string name="ui_settings_general_adaptive_tablet_layout_summary">視窗寬度達到平板比例時自動顯示側邊欄並採用橫向排版；關閉後始終保持手機佈局</string>
+    <string name="ui_sidebar_recent_conversations">最近對話</string>
+    <string name="ui_sidebar_all_conversations">全部對話</string>
 </resources>

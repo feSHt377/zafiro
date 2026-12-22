@@ -552,4 +552,8 @@
     <string name="ui_conversation_status_thinking">思考中</string>
     <string name="ui_conversation_status_tool">実行中</string>
     <string name="ui_conversation_status_approval">承認待ち</string>
+    <string name="ui_settings_general_adaptive_tablet_layout">タブレット・ワイド画面レイアウト</string>
+    <string name="ui_settings_general_adaptive_tablet_layout_summary">ウィンドウの幅がタブレットサイズに達すると、サイドバーと横画面レイアウトを自動的に表示します。オフにするとスマートフォンレイアウトを維持します。</string>
+    <string name="ui_sidebar_recent_conversations">最近の会話</string>
+    <string name="ui_sidebar_all_conversations">すべての会話</string>
 </resources>

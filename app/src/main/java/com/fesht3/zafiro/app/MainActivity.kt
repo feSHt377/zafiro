@@ -1,5 +1,6 @@
 package com.fesht3.zafiro.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -7,9 +8,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
 import com.niki914.logging.Logger
+import com.fesht3.zafiro.app.share.IncomingShare
 import com.fesht3.zafiro.app.ui.ZafiroApp
 import com.fesht3.zafiro.app.ui.model.AppLaunchDecision
 import com.fesht3.zafiro.app.ui.model.ThemeController
@@ -24,6 +27,9 @@ import kotlinx.coroutines.runBlocking
 
 // tag:niki914 | tag:nexus-x-log | message:niki914 | message:nexus-x-log
 class MainActivity : AppCompatActivity() {
+    /** 待消费的分享内容；ZafiroApp 读它并经 onIncomingShareConsumed 回执清空。 */
+    private val pendingShare = mutableStateOf<IncomingShare?>(null)
+
     private fun applyLanguageTag(tag: String) {
         // 始终显式设置：空 tag = 清除应用内语言，回落系统；否则用户指定优先
         AppCompatDelegate.setApplicationLocales(
@@ -45,6 +51,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 只在冷启动解析：重建（配置变化等）沿用已消费状态，不重复投递同一份分享
+        if (savedInstanceState == null) {
+            pendingShare.value = IncomingShare.parse(this, intent)
+        }
         enableEdgeToEdge()
 
         // launcher 必须在 STARTED 前注册：预注册后装进 ApplicationService
@@ -66,9 +76,20 @@ class MainActivity : AppCompatActivity() {
             ZafiroApp(
                 startupAssistantUi = startupAssistantUi,
                 launchDecision = launchDecision,
+                incomingShare = pendingShare.value,
+                onIncomingShareConsumed = { id ->
+                    if (pendingShare.value?.id == id) pendingShare.value = null
+                },
             )
         }
         observeKeepScreenOn()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // 应用已在前台/后台时再次分享：用新内容替换待消费槽
+        pendingShare.value = IncomingShare.parse(this, intent)
     }
 
     /**

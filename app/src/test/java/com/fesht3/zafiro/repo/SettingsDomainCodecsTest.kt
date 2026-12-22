@@ -332,6 +332,18 @@ class SettingsDomainCodecsTest {
     }
 
     @Test
+    fun appStateAdaptiveTabletLayoutDefaultsOnAndRoundTrips() {
+        assertTrue(AppStateSettingsCodec.parse("""{}""").adaptiveTabletLayout)
+
+        val state = AppStateSettings(adaptiveTabletLayout = false)
+        val json = AppStateSettingsCodec.encode(state)
+        val parsed = AppStateSettingsCodec.parse(json)
+
+        assertFalse(parsed.adaptiveTabletLayout)
+        assertEquals(false, jsonObject(json)["adaptive_tablet_layout"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test
     fun appStateIgnoresLegacyDeadKeys() {
         val legacy =
             """{"onboarding_completed":true,"startup_assistant_ui":"chat_only","last_opened_agent_id":"main","language_tag":"zh-CN"}"""

@@ -87,6 +87,8 @@ object XRepo {
         floatingBallEnabledField.flow.value = false
         residentNotificationEnabledField.flow.value = false
         floatingBallAutoExpandField.flow.value = true
+        adaptiveTabletLayoutField.flow.value = true
+        markdownScaleField.flow.value = MARKDOWN_SCALE_DEFAULT
     }
 
     internal suspend fun context(): Context {
@@ -379,6 +381,19 @@ object XRepo {
     suspend fun markdownScale(): Float = markdownScaleField.get()
 
     suspend fun setMarkdownScale(value: Float) = markdownScaleField.set(value)
+
+    /** 平板/宽屏自适应布局开关：默认开启；关闭后即使窗口变宽也维持手机布局。 */
+    private val adaptiveTabletLayoutField = ReactiveAppStateField(
+        default = true,
+        select = { adaptiveTabletLayout },
+        update = { copy(adaptiveTabletLayout = it) },
+    )
+    val adaptiveTabletLayoutSetting: MutableStateFlow<Boolean>
+        get() = adaptiveTabletLayoutField.flow
+
+    suspend fun adaptiveTabletLayout(): Boolean = adaptiveTabletLayoutField.get()
+
+    suspend fun setAdaptiveTabletLayout(value: Boolean) = adaptiveTabletLayoutField.set(value)
 
     /** 消息操作行常显开关的进程内热更新通道：读时回填初值，写时同步。 */
     private val alwaysShowMessageActionsField = ReactiveAppStateField(

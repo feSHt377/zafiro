@@ -15,6 +15,7 @@ import com.fesht3.zafiro.api.model.FileRef
 import com.fesht3.zafiro.api.model.isRunning
 import com.fesht3.zafiro.app.conversation.ConversationFormatter
 import com.fesht3.zafiro.app.conversation.ForkKind
+import com.fesht3.zafiro.app.share.SharedFileInbox
 import com.fesht3.zafiro.app.ui.model.TextPacer
 import com.fesht3.zafiro.app.ui.model.configSummaries
 import com.fesht3.zafiro.business.application.ApplicationService
@@ -62,6 +63,7 @@ class HomeChatViewModel internal constructor(
     private val files: FilesService get() = requireService()
     private var draftSaveJob: Job? = null
     private var startupRestoreAttempted = false
+    private var startupRestoreJob: Job? = null
 
     /**
      * 前台审批来源：请求落到 [HomeChatUiState.pendingApproval]，
@@ -98,6 +100,7 @@ class HomeChatViewModel internal constructor(
             is HomeChatIntent.FileAttached -> attachFile(intent.uri)
             is HomeChatIntent.FileRemoved -> removeFile(intent.id)
             is HomeChatIntent.CameraCaptured -> attachCameraImage(intent.uri, intent.path)
+            is HomeChatIntent.ReceiveShare -> receiveShare(intent)
             HomeChatIntent.StopGenerating -> stopGenerating()
             HomeChatIntent.NewConversation -> startNewConversation()
             is HomeChatIntent.LoadConversation -> loadConversation(intent.id)
@@ -488,6 +491,95 @@ class HomeChatViewModel internal constructor(
         applyConversation(agent.conversation.value, animateTail = false)
     }
 
+    // ── 分享接收 ────────────────────────────────────────────────────────────
+
+    /**
+     * 系统分享的内容挂到当前对话：
+     * 已打开的会话（id 非空）永远是目标，不因库里别的会话更新而切走；
+     * 只有当前没有打开任何会话时，才回落到最近更新的已保存会话（带草稿恢复），
+     * 没有存档则留在当前新会话。文本、图片、文件都追加进该会话的草稿。
+     */
+    private suspend fun receiveShare(share: HomeChatIntent.ReceiveShare) {
+        if (share.imageUris.isEmpty() && share.fileUris.isEmpty() && share.text.isNullOrBlank()) return
+        awaitInFlightConversationLoad()
+        val openConversationId = agent.conversation.value.id?.value ?: currentState.currentConversationId
+        if (openConversationId == null) {
+            val latestId = latestSavedConversationId()
+            if (latestId != null) {
+                try {
+                    loadConversation(latestId, restoreDraft = true)
+                } catch (throwable: Throwable) {
+                    if (throwable is CancellationException) throw throwable
+                    Logger.w(LOG_TAG, "receive share: load latest failed id=$latestId reason=${throwable.message}")
+                }
+            }
+        }
+        appendSharedText(share.text)
+        share.imageUris.forEach(::attachImage)
+        importSharedFiles(share.fileUris)
+        Logger.i(
+            LOG_TAG,
+            "receive share conversationId=${agent.conversation.value.id?.value} " +
+                "images=${share.imageUris.size} files=${share.fileUris.size} text=${!share.text.isNullOrBlank()}",
+        )
+    }
+
+    /** 等启动恢复等在途加载落定再选目标；有界等待，超时按当前状态继续，不阻塞 Intent 消费协程。 */
+    private suspend fun awaitInFlightConversationLoad() {
+        val restore = startupRestoreJob
+        if ((restore == null || !restore.isActive) && !currentState.isLoadingConversation) return
+        val settled = withTimeoutOrNull(SHARE_LOAD_WAIT_TIMEOUT_MS) {
+            restore?.join()
+            uiStateFlow.first { !it.isLoadingConversation }
+        }
+        if (settled == null) {
+            Logger.w(LOG_TAG, "receive share: wait in-flight conversation load timed out")
+        }
+    }
+
+    private suspend fun latestSavedConversationId(): String? {
+        val summaries = try {
+            conversations.listConversations()
+        } catch (throwable: Throwable) {
+            if (throwable is CancellationException) throw throwable
+            Logger.w(LOG_TAG, "receive share: list conversations failed reason=${throwable.message}")
+            return null
+        }
+        return summaries.maxByOrNull { it.updatedAt }?.id
+    }
+
+    /** 追加到输入框：已有非空文本时另起一行；走既有 InputChanged 草稿链路（含落盘节流）。 */
+    private fun appendSharedText(text: String?) {
+        val shared = text?.takeIf { it.isNotBlank() } ?: return
+        val existing = currentState.input
+        val merged = if (existing.isBlank()) shared else existing.trimEnd('\n') + "\n" + shared
+        onInputChanged(merged)
+    }
+
+    /**
+     * 非图片内容流：逐个复制进 filesDir/shared_inbox（IO 线程），成功即挂成文件引用；
+     * 单个失败回吐 Unreadable 提示并继续其余文件。
+     */
+    private suspend fun importSharedFiles(fileUris: List<String>) {
+        if (fileUris.isEmpty()) return
+        val appContext = requireService<ApplicationService>().getApplication()
+        for (uri in fileUris) {
+            val startedAt = System.currentTimeMillis()
+            try {
+                val file = SharedFileInbox.import(appContext, uri)
+                addFile(FileRef(file.path))
+                Logger.i(
+                    LOG_TAG,
+                    "receive share: file imported name=${file.name} ms=${System.currentTimeMillis() - startedAt}",
+                )
+            } catch (throwable: Throwable) {
+                if (throwable is CancellationException) throw throwable
+                Logger.w(LOG_TAG, "receive share: file import failed uri=$uri reason=${throwable.message}")
+                sendEffect(HomeChatEffect.FileAttachFailed(FileAttachReason.Unreadable))
+            }
+        }
+    }
+
     // ── 会话切换 ────────────────────────────────────────────────────────────
 
     private fun startNewConversation() {
@@ -516,7 +608,7 @@ class HomeChatViewModel internal constructor(
     private fun restoreLastConversationOnStartup() {
         if (startupRestoreAttempted) return
         startupRestoreAttempted = true
-        viewModelScope.launch {
+        startupRestoreJob = viewModelScope.launch {
             val shouldRestore = runCatching { conversations.loadLastConversationOnStartup() }
                 .getOrDefault(false)
             if (!shouldRestore) {
@@ -735,6 +827,9 @@ class HomeChatViewModel internal constructor(
 
         /** 生成中再次发送时，等当前回合取消清理的上限；超时保留草稿让用户重试。 */
         private const val SEND_AFTER_STOP_TIMEOUT_MS = 15_000L
+
+        /** 分享挂载前等待启动恢复 / 在途加载的上限；超时按当前状态继续，不丢分享。 */
+        private const val SHARE_LOAD_WAIT_TIMEOUT_MS = 5_000L
     }
 }
 

@@ -229,6 +229,7 @@ fun HomePageContent(
     // 主界面双指捏合调整 Assistant Markdown 字号：手势期间用本地态即时预览，
     // 手势结束后落盘；冷启动回填或其它来源改设置时同步回来。
     val persistedMarkdownScale by XRepo.markdownScaleSetting.collectAsState()
+    val tabletSidebarActive = LocalTabletSidebarActive.current
     var markdownScale by remember { mutableFloatStateOf(persistedMarkdownScale) }
     LaunchedEffect(persistedMarkdownScale) {
         markdownScale = persistedMarkdownScale
@@ -334,30 +335,39 @@ fun HomePageContent(
         newConversationMenuLabel,
         settingsMenuLabel,
         historyContentDescription,
+        tabletSidebarActive,
     ) {
         PageChromeContribution(
             titleSpec = uiState.currentConversationTitle
                 ?.takeIf { it.isNotBlank() }
                 ?.let { TextTitle(it) },
-            leftAction = TopBarActionSpec(
-                icon = Icons.Default.History,
-                onClick = { latestOnOpenHistory() },
-                contentDescription = historyContentDescription,
-            ),
-            menuItems = listOf(
-                PageChromeMenuItem(
-                    key = "new_conversation",
-                    title = newConversationMenuLabel,
-                    onClick = {
-                        latestViewModel.sendIntent(HomeChatIntent.NewConversation)
-                    },
-                ),
-                PageChromeMenuItem(
-                    key = "settings",
-                    title = settingsMenuLabel,
-                    onClick = { latestOnOpenSettings() },
-                ),
-            ),
+            leftAction = if (tabletSidebarActive) {
+                null
+            } else {
+                TopBarActionSpec(
+                    icon = Icons.Default.History,
+                    onClick = { latestOnOpenHistory() },
+                    contentDescription = historyContentDescription,
+                )
+            },
+            menuItems = if (tabletSidebarActive) {
+                emptyList()
+            } else {
+                listOf(
+                    PageChromeMenuItem(
+                        key = "new_conversation",
+                        title = newConversationMenuLabel,
+                        onClick = {
+                            latestViewModel.sendIntent(HomeChatIntent.NewConversation)
+                        },
+                    ),
+                    PageChromeMenuItem(
+                        key = "settings",
+                        title = settingsMenuLabel,
+                        onClick = { latestOnOpenSettings() },
+                    ),
+                )
+            },
         )
     }
     val composerFocusRequester = remember { FocusRequester() }
@@ -969,9 +979,12 @@ private fun HomePageContentBody(
         }
     }
 
+    val tabletSidebarActive = LocalTabletSidebarActive.current
     Box(
         modifier = Modifier
-            .widthIn(max = HomeChatColumnMaxWidth)
+            .then(
+                if (tabletSidebarActive) Modifier.widthIn(max = HomeChatColumnMaxWidth) else Modifier
+            )
             .fillMaxSize()
     ) {
         LazyColumn(

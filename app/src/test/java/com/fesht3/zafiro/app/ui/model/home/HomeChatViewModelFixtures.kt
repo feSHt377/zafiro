@@ -25,6 +25,7 @@ import com.fesht3.zafiro.app.conversation.ForkResult
 import com.fesht3.zafiro.app.ui.model.TextPacer
 import com.fesht3.zafiro.business.agent.turnIdAt
 import com.fesht3.zafiro.service.installService
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +67,7 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
     var stopCount = 0
     var discardCount = 0
     var lastLoadedId: ConversationId? = null
+    val loadedIds = mutableListOf<ConversationId>()
     val sentDrafts = mutableListOf<Draft>()
     val sentImages = mutableListOf<List<ContentBlock.Image>>()
 
@@ -130,6 +132,7 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
     }
 
     override suspend fun load(id: ConversationId) {
+        loadedIds += id
         lastLoadedId = id
         val record = store.getConversation(id.value)
         mutableConversation.value = record?.let { ConversationFormatter.toConversation(it.snapshot) }
@@ -200,13 +203,20 @@ internal class FakeHomeAgent(private val store: FakeHomeConversationStore) : Age
 
 internal class FakeHomeConversationStore(
     private val restoreOnStartup: Boolean = false,
+    private val startupGate: CompletableDeferred<Unit>? = null,
 ) : HomeConversationStore {
     private val records = linkedMapOf<String, ConversationRecord>()
     private var lastOpened = ""
 
+    override suspend fun listConversations(): List<ConversationSummary> =
+        records.values.map { it.summary }.sortedByDescending { it.updatedAt }
+
     override suspend fun lastOpenedConversationId() = lastOpened
     override suspend fun setLastOpenedConversationId(value: String) { lastOpened = value }
-    override suspend fun loadLastConversationOnStartup() = restoreOnStartup
+    override suspend fun loadLastConversationOnStartup(): Boolean {
+        startupGate?.await()
+        return restoreOnStartup
+    }
     override suspend fun getConversation(id: String) = records[id]
     override suspend fun updateDraft(conversationId: String, draftText: String) {
         records[conversationId]?.let { records[conversationId] = it.copy(draftText = draftText) }
@@ -223,14 +233,14 @@ internal class FakeHomeConversationStore(
         lastOpened = id
     }
 
-    suspend fun createRecord(id: String, title: String) {
+    suspend fun createRecord(id: String, title: String, updatedAt: Long = records.size.toLong()) {
         records[id] = ConversationRecord(
             summary = ConversationSummary(
                 id = id,
                 title = ConversationFormatter.titleFromFirstInput(title),
                 titleEdited = false,
-                createdAt = records.size.toLong(),
-                updatedAt = records.size.toLong(),
+                createdAt = updatedAt,
+                updatedAt = updatedAt,
                 lastMessagePreview = title,
                 turnCount = 0,
             ),

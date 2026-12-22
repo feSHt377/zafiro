@@ -553,4 +553,8 @@
     <string name="ui_conversation_status_thinking">Thinking</string>
     <string name="ui_conversation_status_tool">Running tool</string>
     <string name="ui_conversation_status_approval">Approval needed</string>
+    <string name="ui_settings_general_adaptive_tablet_layout">Tablet &amp; wide-screen layout</string>
+    <string name="ui_settings_general_adaptive_tablet_layout_summary">Show the sidebar and wide layout automatically when the window reaches tablet width. Turn off to keep the phone layout.</string>
+    <string name="ui_sidebar_recent_conversations">Recent conversations</string>
+    <string name="ui_sidebar_all_conversations">All conversations</string>
 </resources>
