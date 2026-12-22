@@ -173,6 +173,9 @@ private const val PHOTO_PICK_MAX_ITEMS = 10
 /** 模型胶囊与 composer 顶部的间距。附件条同样从胶囊上方 8dp 起算。 */
 private val ModelCapsuleSpacing = 8.dp
 
+/** 平板/横屏下主界面的可读列宽上限：消息、输入栏、胶囊与回底按钮共用同一居中列。 */
+private val HomeChatColumnMaxWidth = 840.dp
+
 @Composable
 fun HomePageContent(
     selectedConversationId: String?,
@@ -385,10 +388,16 @@ fun HomePageContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = dismissInputFocus,
+            )
             .markdownScalePinch(
                 onScaleChange = { currentMarkdownScaleChange(it) },
                 onGestureEnd = { currentMarkdownScaleGestureEnd() },
             ),
+        contentAlignment = Alignment.TopCenter,
     ) {
         CompositionLocalProvider(LocalMarkdownScale provides markdownScale) {
             HomePageContentBody(
@@ -962,6 +971,7 @@ private fun HomePageContentBody(
 
     Box(
         modifier = Modifier
+            .widthIn(max = HomeChatColumnMaxWidth)
             .fillMaxSize()
     ) {
         LazyColumn(
@@ -1108,8 +1118,8 @@ private fun HomePageContentBody(
         AnimatedVisibility(
             visible = !followBottom.value && !isAtBottom,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = bottomClearance),
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = bottomClearance),
             enter = fadeIn(tween(160)) + scaleIn(tween(180), initialScale = 0.82f),
             exit = fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.86f),
         ) {

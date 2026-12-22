@@ -1,0 +1,295 @@
+package com.fesht3.zafiro.app.ui.content
+
+internal data class MathFormula(val latex: String, val display: Boolean)
+
+private val NON_ALPHA_REGEX = Regex("[^A-Za-z]+")
+private val SHORT_ALNUM_REGEX = Regex("[A-Za-z0-9]{1,2}")
+
+internal fun mathPlaceholderId(formula: MathFormula): String =
+    "zafiro-math-${if (formula.display) "block" else "inline"}-${formula.latex.hashCode()}"
+
+// WHY: GFM greedily pairs currency signs like "$100 and $50" into math nodes; reject plain multi-letter prose.
+internal fun looksLikeMath(latex: String): Boolean {
+    val text = latex.trim()
+    if (text.isEmpty()) return false
+    if ('\\' in text) return true
+    val words = text.split(NON_ALPHA_REGEX).filter { it.isNotEmpty() }
+    if (words.any { it.length >= 3 }) return false
+    if (text.any { it in "^_{}=+*/<>|-().,;:[]!" }) return true
+    if (text.any { it.isMathSymbol() }) return true
+    if (text.matches(SHORT_ALNUM_REGEX)) return true
+    return false
+}
+
+private fun Char.isMathSymbol(): Boolean =
+    code in 0x370..0x3FF ||
+        code in 0x2200..0x22FF ||
+        this in "∑∫∏√∞≠≤≥±×÷"
+
+internal fun collectMathFormulas(text: String): List<MathFormula> =
+    MathScanner(text).scan()
+
+private class MathScanner(private val text: String) {
+    private val n = text.length
+    private val found = linkedSetOf<MathFormula>()
+    private var i = 0
+    private var fenceLength = 0
+    private var inlineCodeLength = 0
+
+    fun scan(): List<MathFormula> {
+        while (i < n) {
+            step()
+        }
+        return found.toList()
+    }
+
+    private fun atLineStart(): Boolean = i == 0 || text[i - 1] == '\n'
+
+    private fun step() {
+        if (fenceLength > 0) {
+            stepInsideFence()
+            return
+        }
+        if (inlineCodeLength == 0 && atLineStart()) {
+            val fence = fenceRunAt(text, i)
+            if (fence > 0) {
+                fenceLength = fence
+                i += fence
+                return
+            }
+        }
+        if (text[i] == '`') {
+            stepBacktick()
+            return
+        }
+        if (inlineCodeLength > 0) {
+            i++
+            return
+        }
+        when (text[i]) {
+            '\\' -> stepBackslash()
+            '$' -> stepDollar()
+            else -> i++
+        }
+    }
+
+    private fun stepInsideFence() {
+        if (atLineStart()) {
+            val fence = fenceRunAt(text, i)
+            if (fence >= fenceLength) {
+                fenceLength = 0
+                i += fence
+                return
+            }
+        }
+        i++
+    }
+
+    private fun stepBacktick() {
+        val run = backtickRunAt(text, i)
+        if (inlineCodeLength == 0) {
+            inlineCodeLength = run
+        } else if (run == inlineCodeLength) {
+            inlineCodeLength = 0
+        }
+        i += run
+    }
+
+    private fun stepBackslash() {
+        if (i + 1 >= n) {
+            i++
+            return
+        }
+        val next = text[i + 1]
+        if (next != '(' && next != '[') {
+            i += 2
+            return
+        }
+        stepParenMath(next == '[')
+    }
+
+    private fun stepParenMath(display: Boolean) {
+        val close = if (display) "\\]" else "\\)"
+        val end = findUnescaped(text, close, i + 2)
+        if (end >= 0 && (display || !text.substring(i + 2, end).contains("\n\n"))) {
+            val latex = text.substring(i + 2, end)
+            if (looksLikeMath(latex)) found += MathFormula(latex, display)
+            i = end + 2
+            return
+        }
+        i += 2
+    }
+
+    private fun stepDollar() {
+        if (i + 1 < n && text[i + 1] == '$') {
+            stepDisplayMath()
+            return
+        }
+        stepInlineMath()
+    }
+
+    private fun stepDisplayMath() {
+        val end = text.indexOf("$$", i + 2)
+        if (end >= 0) {
+            val latex = text.substring(i + 2, end).trim()
+            if (looksLikeMath(latex)) found += MathFormula(latex, true)
+            i = end + 2
+            return
+        }
+        i += 2
+    }
+
+    private fun stepInlineMath() {
+        val end = findInlineClose()
+        if (end > i + 1) {
+            val latex = text.substring(i + 1, end)
+            if (looksLikeMath(latex)) found += MathFormula(latex, false)
+            i = end + 1
+            return
+        }
+        i++
+    }
+
+    private fun findInlineClose(): Int {
+        var j = i + 1
+        while (j < n) {
+            if (text.startsWith("\n\n", j)) return -1
+            if (text[j] == '\\' && j + 1 < n) {
+                j += 2
+                continue
+            }
+            if (text[j] == '$') return j
+            j++
+        }
+        return -1
+    }
+}
+
+private fun fenceRunAt(text: String, i: Int): Int {
+    val marker = text[i]
+    if (marker != '`' && marker != '~') return 0
+    var j = i
+    while (j < text.length && text[j] == marker) j++
+    return if (j - i >= 3) j - i else 0
+}
+
+private fun backtickRunAt(text: String, i: Int): Int {
+    var j = i
+    while (j < text.length && text[j] == '`') j++
+    return j - i
+}
+
+internal fun isEscaped(text: String, index: Int): Boolean {
+    var backslashes = 0
+    var k = index - 1
+    while (k >= 0 && text[k] == '\\') {
+        backslashes++
+        k--
+    }
+    return backslashes % 2 == 1
+}
+
+internal fun findUnescaped(text: String, needle: String, from: Int): Int {
+    var i = text.indexOf(needle, from)
+    while (i >= 0) {
+        if (!isEscaped(text, i)) return i
+        i = text.indexOf(needle, i + 1)
+    }
+    return -1
+}
+
+/**
+ * 把 `\(...\)` / `\[...\]` 规范化为 `$...$` / `$$...$$`，让 GFM 解析器产出
+ * INLINE_MATH / BLOCK_MATH 节点（解析器不会把括号写法识别为数学节点，且按空格拆成多个
+ * TEXT，逐节点 annotator 兜不住）。跳过围栏代码块与行内代码，非数学内容保持原文。
+ */
+internal fun normalizeMathDelimiters(text: String): String {
+    if (!text.contains("\\(") && !text.contains("\\[")) return text
+    val out = StringBuilder(text.length + 8)
+    val n = text.length
+    var i = 0
+    var fenceLength = 0
+    var inlineCodeLength = 0
+    var lineStart = true
+
+    while (i < n) {
+        val c = text[i]
+        if (fenceLength > 0) {
+            if (lineStart) {
+                val fence = fenceRunAt(text, i)
+                if (fence >= fenceLength) {
+                    fenceLength = 0
+                    out.append(text, i, i + fence)
+                    i += fence
+                    lineStart = false
+                    continue
+                }
+            }
+            out.append(c)
+            lineStart = c == '\n'
+            i++
+            continue
+        }
+
+        if (inlineCodeLength == 0 && lineStart) {
+            val fence = fenceRunAt(text, i)
+            if (fence > 0) {
+                fenceLength = fence
+                out.append(text, i, i + fence)
+                i += fence
+                lineStart = false
+                continue
+            }
+        }
+
+        if (c == '`') {
+            val run = backtickRunAt(text, i)
+            if (inlineCodeLength == 0) {
+                inlineCodeLength = run
+            } else if (run == inlineCodeLength) {
+                inlineCodeLength = 0
+            }
+            out.append(text, i, i + run)
+            i += run
+            lineStart = false
+            continue
+        }
+
+        if (inlineCodeLength > 0) {
+            out.append(c)
+            lineStart = c == '\n'
+            i++
+            continue
+        }
+
+        if (c == '\\' && i + 1 < n) {
+            val next = text[i + 1]
+            if (next == '(' || next == '[') {
+                val display = next == '['
+                val close = if (display) "\\]" else "\\)"
+                val end = findUnescaped(text, close, i + 2)
+                if (end >= 0) {
+                    val latex = text.substring(i + 2, end)
+                    if ((display || !latex.contains("\n\n")) && looksLikeMath(latex)) {
+                        val delimiter = if (display) "$$" else "$"
+                        out.append(delimiter).append(latex).append(delimiter)
+                        i = end + 2
+                        lineStart = false
+                        continue
+                    }
+                }
+            } else {
+                // 反斜杠 + 非括号字符成对跳过：`\\(` 是转义反斜杠后跟普通左括号，不当作公式开头
+                out.append(c).append(next)
+                i += 2
+                lineStart = next == '\n'
+                continue
+            }
+        }
+
+        out.append(c)
+        lineStart = c == '\n'
+        i++
+    }
+    return out.toString()
+}

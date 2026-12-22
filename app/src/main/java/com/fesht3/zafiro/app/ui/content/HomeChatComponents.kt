@@ -203,16 +203,21 @@ fun AssistantOutputText(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val markdownContent = remember(text) { normalizeMathDelimiters(text) }
     val markdownState = rememberMarkdownState(
-        content = text,
+        content = markdownContent,
         retainState = true,
     )
+    val mathAnnotator = rememberMathAnnotator()
+    val mathInlineContent = rememberMathInlineContent(markdownContent)
 
     SelectionContainer(modifier = modifier.fillMaxWidth()) {
         Markdown(
             markdownState = markdownState,
             modifier = Modifier.fillMaxWidth(),
             typography = assistantMarkdownTypography(),
+            annotator = mathAnnotator,
+            inlineContent = mathInlineContent,
             components = assistantMarkdownComponents(),
         )
     }
@@ -229,6 +234,7 @@ private fun assistantMarkdownComponents(): MarkdownComponents = remember {
             )
         },
         checkbox = { model -> MarkdownCheckBox(model.content, model.node, model.typography.text) },
+        paragraph = { model -> MathParagraph(model) },
     )
 }
 
