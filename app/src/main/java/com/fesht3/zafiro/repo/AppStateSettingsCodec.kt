@@ -5,6 +5,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
+/** Assistant Markdown 字号倍率的默认值与允许范围（主界面捏合手势）。 */
+internal const val MARKDOWN_SCALE_DEFAULT = 1.0f
+internal const val MARKDOWN_SCALE_MIN = 0.6f
+internal const val MARKDOWN_SCALE_MAX = 1.4f
+
 /**
  * 应用级开关与偏好的单文档聚合。文件位置见 StoreDescriptorRegistry.APP_STATE_ID。
  *
@@ -53,6 +58,9 @@ internal data class AppStateSettings(
     /** 已经向用户弹过更新提示的远端版本号；空串 = 从未弹过。同一版本只提示一次。 */
     @SerialName("last_notified_update_version")
     val lastNotifiedUpdateVersion: String = "",
+    /** Assistant Markdown 字号倍率；主界面双指捏合调整。 */
+    @SerialName("markdown_scale")
+    val markdownScale: Float = MARKDOWN_SCALE_DEFAULT,
 )
 
 internal object AppStateSettingsCodec {

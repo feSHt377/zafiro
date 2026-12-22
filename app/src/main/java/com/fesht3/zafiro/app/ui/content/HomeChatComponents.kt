@@ -37,6 +37,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -72,7 +73,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.compose.components.MarkdownComponents
+import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
@@ -191,6 +195,9 @@ println(answer)
 ```
 """
 
+/** Assistant Markdown 字号倍率：主界面捏合手势实时调整，默认 1.0（100%）。 */
+internal val LocalMarkdownScale = compositionLocalOf { 1f }
+
 @Composable
 fun AssistantOutputText(
     text: String,
@@ -198,7 +205,7 @@ fun AssistantOutputText(
 ) {
     val markdownState = rememberMarkdownState(
         content = text,
-        immediate = true,
+        retainState = true,
     )
 
     SelectionContainer(modifier = modifier.fillMaxWidth()) {
@@ -206,34 +213,74 @@ fun AssistantOutputText(
             markdownState = markdownState,
             modifier = Modifier.fillMaxWidth(),
             typography = assistantMarkdownTypography(),
+            components = assistantMarkdownComponents(),
         )
     }
 }
 
 @Composable
+private fun assistantMarkdownComponents(): MarkdownComponents = remember {
+    markdownComponents(
+        table = { model ->
+            AssistantMarkdownTable(
+                content = model.content,
+                node = model.node,
+                style = model.typography.table,
+            )
+        },
+        checkbox = { model -> MarkdownCheckBox(model.content, model.node, model.typography.text) },
+    )
+}
+
+@Composable
 private fun assistantMarkdownTypography(): MarkdownTypography {
+    val scale = LocalMarkdownScale.current
     val bodyStyle = MaterialTheme.typography.bodyLarge.copy(
-        fontSize = (MaterialTheme.typography.bodyLarge.fontSize.value + 1f).sp,
-        lineHeight = (MaterialTheme.typography.bodyLarge.lineHeight.value + 2f).sp,
+        fontSize = ((MaterialTheme.typography.bodyLarge.fontSize.value + 1f) * scale).sp,
+        lineHeight = ((MaterialTheme.typography.bodyLarge.lineHeight.value + 2f) * scale).sp,
     )
     val codeStyle = bodyStyle.copy(
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = (15f * scale).sp,
+        lineHeight = (22f * scale).sp,
         fontFamily = FontFamily.Monospace,
     )
     val quoteStyle = bodyStyle.copy(
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = (16f * scale).sp,
+        lineHeight = (24f * scale).sp,
         fontStyle = FontStyle.Italic,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     return markdownTypography(
-        h1 = bodyStyle.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-        h2 = bodyStyle.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-        h3 = bodyStyle.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
-        h4 = bodyStyle.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-        h5 = bodyStyle.copy(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
-        h6 = bodyStyle.copy(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+        h1 = bodyStyle.copy(
+            fontSize = (18f * scale).sp,
+            lineHeight = (22f * scale).sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        h2 = bodyStyle.copy(
+            fontSize = (15f * scale).sp,
+            lineHeight = (20f * scale).sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        h3 = bodyStyle.copy(
+            fontSize = (14f * scale).sp,
+            lineHeight = (19f * scale).sp,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        h4 = bodyStyle.copy(
+            fontSize = (13f * scale).sp,
+            lineHeight = (18f * scale).sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        h5 = bodyStyle.copy(
+            fontSize = (12f * scale).sp,
+            lineHeight = (17f * scale).sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        h6 = bodyStyle.copy(
+            fontSize = (11f * scale).sp,
+            lineHeight = (16f * scale).sp,
+            fontWeight = FontWeight.Medium,
+        ),
         text = bodyStyle,
         code = codeStyle,
         inlineCode = codeStyle,
@@ -242,7 +289,7 @@ private fun assistantMarkdownTypography(): MarkdownTypography {
         ordered = bodyStyle,
         bullet = bodyStyle,
         list = bodyStyle,
-        table = bodyStyle.copy(fontSize = 16.sp, lineHeight = 22.sp),
+        table = bodyStyle.copy(fontSize = (16f * scale).sp, lineHeight = (22f * scale).sp),
     )
 }
 

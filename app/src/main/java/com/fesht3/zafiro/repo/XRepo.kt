@@ -261,18 +261,20 @@ object XRepo {
         default: T,
         private val select: AppStateSettings.() -> T,
         private val update: AppStateSettings.(T) -> AppStateSettings,
+        private val normalize: (T) -> T = { it },
     ) {
         val flow = MutableStateFlow(default)
 
         init {
-            XRepo.hydrateSteps.add { flow.value = XRepo.readAppStateField(select) }
+            XRepo.hydrateSteps.add { flow.value = normalize(XRepo.readAppStateField(select)) }
         }
 
-        suspend fun get(): T = XRepo.readAppStateField(select).also { flow.value = it }
+        suspend fun get(): T = normalize(XRepo.readAppStateField(select)).also { flow.value = it }
 
         suspend fun set(value: T) {
-            flow.value = value
-            XRepo.writeAppStateField(value, update)
+            val normalized = normalize(value)
+            flow.value = normalized
+            XRepo.writeAppStateField(normalized, update)
         }
     }
 
@@ -364,6 +366,19 @@ object XRepo {
     suspend fun keepScreenOn(): Boolean = keepScreenOnField.get()
 
     suspend fun setKeepScreenOn(value: Boolean) = keepScreenOnField.set(value)
+
+    /** Markdown 字号倍率的进程内热更新通道：主界面捏合手势调整，越界值读/写都收敛。 */
+    private val markdownScaleField = ReactiveAppStateField(
+        default = MARKDOWN_SCALE_DEFAULT,
+        select = { markdownScale },
+        update = { copy(markdownScale = it) },
+        normalize = { it.coerceIn(MARKDOWN_SCALE_MIN, MARKDOWN_SCALE_MAX) },
+    )
+    val markdownScaleSetting: MutableStateFlow<Float> get() = markdownScaleField.flow
+
+    suspend fun markdownScale(): Float = markdownScaleField.get()
+
+    suspend fun setMarkdownScale(value: Float) = markdownScaleField.set(value)
 
     /** 消息操作行常显开关的进程内热更新通道：读时回填初值，写时同步。 */
     private val alwaysShowMessageActionsField = ReactiveAppStateField(

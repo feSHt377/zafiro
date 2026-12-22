@@ -22,6 +22,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -63,11 +66,13 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +86,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -141,6 +148,8 @@ import com.fesht3.zafiro.repo.UpdateCheckResult
 import com.fesht3.zafiro.repo.UpdateDownloadState
 import com.fesht3.zafiro.repo.UpdateInstaller
 import com.fesht3.zafiro.repo.XRepo
+import com.fesht3.zafiro.repo.MARKDOWN_SCALE_MAX
+import com.fesht3.zafiro.repo.MARKDOWN_SCALE_MIN
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -213,6 +222,21 @@ fun HomePageContent(
         MessageActionsDisplay.Always
     } else {
         MessageActionsDisplay.OnTap
+    }
+    // 主界面双指捏合调整 Assistant Markdown 字号：手势期间用本地态即时预览，
+    // 手势结束后落盘；冷启动回填或其它来源改设置时同步回来。
+    val persistedMarkdownScale by XRepo.markdownScaleSetting.collectAsState()
+    var markdownScale by remember { mutableFloatStateOf(persistedMarkdownScale) }
+    LaunchedEffect(persistedMarkdownScale) {
+        markdownScale = persistedMarkdownScale
+    }
+    val markdownScalePersistScope = rememberCoroutineScope()
+    val currentMarkdownScaleChange by rememberUpdatedState<(Float) -> Unit> { zoom ->
+        markdownScale =
+            (markdownScale * zoom).coerceIn(MARKDOWN_SCALE_MIN, MARKDOWN_SCALE_MAX)
+    }
+    val currentMarkdownScaleGestureEnd by rememberUpdatedState<() -> Unit> {
+        markdownScalePersistScope.launch { XRepo.setMarkdownScale(markdownScale) }
     }
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -358,92 +382,103 @@ fun HomePageContent(
         }
     }
 
-    HomePageContentBody(
-        uiState = uiState,
-        actionsDisplay = actionsDisplay,
-        listState = listState,
-        composerBottomPadding = composerBottomPadding,
-        composerGap = composerGap,
-        composerHeight = composerHeight,
-        composerFocusRequester = composerFocusRequester,
-        activeModelLabel = activeModelLabel,
-        llmConfigs = uiState.llmConfigs,
-        activeConfigId = uiState.activeConfigId,
-        showConfigSheet = uiState.showConfigSheet,
-        onModelCapsuleClick = {
-            dismissInputFocus()
-            viewModel.sendIntent(HomeChatIntent.ShowConfigSheet)
-        },
-        onConfigSheetDismiss = {
-            viewModel.sendIntent(HomeChatIntent.HideConfigSheet)
-        },
-        onConfigSelected = { configId ->
-            viewModel.sendIntent(HomeChatIntent.SelectConfig(configId))
-        },
-        followBottom = shouldFollowBottomState,
-        isAtBottom = isAtBottom,
-        onContentTap = dismissInputFocus,
-        onInputChange = { value ->
-            viewModel.sendIntent(HomeChatIntent.InputChanged(value))
-        },
-        onSendClick = {
-            dismissInputFocus()
-            shouldFollowBottom = true
-            viewModel.sendIntent(HomeChatIntent.Send)
-        },
-        onStopClick = {
-            viewModel.sendIntent(HomeChatIntent.StopGenerating)
-        },
-        pendingImages = uiState.pendingImages,
-        pendingFiles = uiState.pendingFiles,
-        onImageAttached = { uri ->
-            viewModel.sendIntent(HomeChatIntent.ImageAttached(uri))
-        },
-        onRemoveImage = { id ->
-            viewModel.sendIntent(HomeChatIntent.ImageRemoved(id))
-        },
-        onCameraCaptured = { uri, path ->
-            viewModel.sendIntent(HomeChatIntent.CameraCaptured(uri, path))
-        },
-        onFileAttached = { uri ->
-            viewModel.sendIntent(HomeChatIntent.FileAttached(uri))
-        },
-        onRemoveFile = { id ->
-            viewModel.sendIntent(HomeChatIntent.FileRemoved(id))
-        },
-        onComposerFocusChanged = { focused ->
-            isComposerFocused = focused
-        },
-        onReGenerate = { id ->
-            viewModel.sendIntent(HomeChatIntent.ReGenerateAt(id))
-        },
-        onFork = { id ->
-            viewModel.sendIntent(HomeChatIntent.ForkAt(id))
-        },
-        onRewind = { id ->
-            viewModel.sendIntent(HomeChatIntent.RewindAt(id))
-        },
-        expandedToolRuns = uiState.expandedToolRuns,
-        expandedToolResults = uiState.expandedToolResults,
-        expandedThinking = uiState.expandedThinking,
-        onToggleToolRun = { turnId, runStartIndex ->
-            viewModel.sendIntent(HomeChatIntent.ToggleToolRun(turnId, runStartIndex))
-        },
-        onToggleToolResult = { turnId, runStartIndex, toolIndex ->
-            viewModel.sendIntent(HomeChatIntent.ToggleToolResult(turnId, runStartIndex, toolIndex))
-        },
-        onToggleThinking = { turnId, blockIndex ->
-            viewModel.sendIntent(HomeChatIntent.ToggleThinking(turnId, blockIndex))
-        },
-        expandedActionTurnId = uiState.expandedActionTurnId,
-        expandedActionSource = uiState.expandedActionSource,
-        activeThinkingKey = uiState.activeThinkingKey,
-        onToggleActionRow = { turnId, source ->
-            viewModel.sendIntent(
-                HomeChatIntent.ToggleActionRow(turnId, source)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .markdownScalePinch(
+                onScaleChange = { currentMarkdownScaleChange(it) },
+                onGestureEnd = { currentMarkdownScaleGestureEnd() },
+            ),
+    ) {
+        CompositionLocalProvider(LocalMarkdownScale provides markdownScale) {
+            HomePageContentBody(
+                uiState = uiState,
+                actionsDisplay = actionsDisplay,
+                listState = listState,
+                composerBottomPadding = composerBottomPadding,
+                composerGap = composerGap,
+                composerHeight = composerHeight,
+                composerFocusRequester = composerFocusRequester,
+                activeModelLabel = activeModelLabel,
+                llmConfigs = uiState.llmConfigs,
+                activeConfigId = uiState.activeConfigId,
+                showConfigSheet = uiState.showConfigSheet,
+                onModelCapsuleClick = {
+                    dismissInputFocus()
+                    viewModel.sendIntent(HomeChatIntent.ShowConfigSheet)
+                },
+                onConfigSheetDismiss = {
+                    viewModel.sendIntent(HomeChatIntent.HideConfigSheet)
+                },
+                onConfigSelected = { configId ->
+                    viewModel.sendIntent(HomeChatIntent.SelectConfig(configId))
+                },
+                followBottom = shouldFollowBottomState,
+                isAtBottom = isAtBottom,
+                onContentTap = dismissInputFocus,
+                onInputChange = { value ->
+                    viewModel.sendIntent(HomeChatIntent.InputChanged(value))
+                },
+                onSendClick = {
+                    dismissInputFocus()
+                    shouldFollowBottom = true
+                    viewModel.sendIntent(HomeChatIntent.Send)
+                },
+                onStopClick = {
+                    viewModel.sendIntent(HomeChatIntent.StopGenerating)
+                },
+                pendingImages = uiState.pendingImages,
+                pendingFiles = uiState.pendingFiles,
+                onImageAttached = { uri ->
+                    viewModel.sendIntent(HomeChatIntent.ImageAttached(uri))
+                },
+                onRemoveImage = { id ->
+                    viewModel.sendIntent(HomeChatIntent.ImageRemoved(id))
+                },
+                onCameraCaptured = { uri, path ->
+                    viewModel.sendIntent(HomeChatIntent.CameraCaptured(uri, path))
+                },
+                onFileAttached = { uri ->
+                    viewModel.sendIntent(HomeChatIntent.FileAttached(uri))
+                },
+                onRemoveFile = { id ->
+                    viewModel.sendIntent(HomeChatIntent.FileRemoved(id))
+                },
+                onComposerFocusChanged = { focused ->
+                    isComposerFocused = focused
+                },
+                onReGenerate = { id ->
+                    viewModel.sendIntent(HomeChatIntent.ReGenerateAt(id))
+                },
+                onFork = { id ->
+                    viewModel.sendIntent(HomeChatIntent.ForkAt(id))
+                },
+                onRewind = { id ->
+                    viewModel.sendIntent(HomeChatIntent.RewindAt(id))
+                },
+                expandedToolRuns = uiState.expandedToolRuns,
+                expandedToolResults = uiState.expandedToolResults,
+                expandedThinking = uiState.expandedThinking,
+                onToggleToolRun = { turnId, runStartIndex ->
+                    viewModel.sendIntent(HomeChatIntent.ToggleToolRun(turnId, runStartIndex))
+                },
+                onToggleToolResult = { turnId, runStartIndex, toolIndex ->
+                    viewModel.sendIntent(HomeChatIntent.ToggleToolResult(turnId, runStartIndex, toolIndex))
+                },
+                onToggleThinking = { turnId, blockIndex ->
+                    viewModel.sendIntent(HomeChatIntent.ToggleThinking(turnId, blockIndex))
+                },
+                expandedActionTurnId = uiState.expandedActionTurnId,
+                expandedActionSource = uiState.expandedActionSource,
+                activeThinkingKey = uiState.activeThinkingKey,
+                onToggleActionRow = { turnId, source ->
+                    viewModel.sendIntent(
+                        HomeChatIntent.ToggleActionRow(turnId, source)
+                    )
+                },
             )
-        },
-    )
+        }
+    }
 
     val updateCheckResult by UpdateCheckHolder.result.collectAsState()
     val dismissUpdateScope = rememberCoroutineScope()
@@ -470,6 +505,38 @@ fun HomePageContent(
             )
         }
         null -> {}
+    }
+}
+
+/**
+ * 主界面双指捏合：只处理缩放，不改单指滚动/点击。
+ * 在 Initial 阶段拦截多指事件，避免 LazyColumn 的滚动节点先消费捏合手势；
+ * 检测到捏合后把剩余事件消费到全部手指抬起，防止松手瞬间误触发列表滚动。
+ */
+private fun Modifier.markdownScalePinch(
+    onScaleChange: (Float) -> Unit,
+    onGestureEnd: () -> Unit,
+): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var pinching = false
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val pressed = event.changes.count { it.pressed }
+            if (pressed >= 2) {
+                val zoomChange = event.calculateZoom()
+                if (zoomChange.isFinite() && zoomChange != 1f) {
+                    pinching = true
+                    onScaleChange(zoomChange)
+                }
+                if (pinching) {
+                    event.changes.forEach { if (it.pressed) it.consume() }
+                }
+            } else if (pinching) {
+                event.changes.forEach { if (it.pressed) it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+        if (pinching) onGestureEnd()
     }
 }
 
