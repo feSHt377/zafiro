@@ -25,6 +25,7 @@ data class GeneralSettingsUiState(
     val retryMaxAttempts: Int = 3,
     val keepScreenOn: Boolean = true,
     val adaptiveTabletLayout: Boolean = true,
+    val floatingWindowAutoLayout: Boolean = true,
     val activeDialog: GeneralSettingsDialog? = null,
     val isLoading: Boolean = false,
 )
@@ -43,6 +44,7 @@ sealed interface GeneralSettingsIntent {
     data class SelectRetryMaxAttempts(val attempts: Int) : GeneralSettingsIntent
     data class ToggleKeepScreenOn(val enabled: Boolean) : GeneralSettingsIntent
     data class ToggleAdaptiveTabletLayout(val enabled: Boolean) : GeneralSettingsIntent
+    data class ToggleFloatingWindowAutoLayout(val enabled: Boolean) : GeneralSettingsIntent
 }
 
 sealed interface GeneralSettingsEffect {
@@ -69,6 +71,7 @@ class GeneralSettingsViewModel : ComposeMVIViewModel<GeneralSettingsIntent, Gene
             is GeneralSettingsIntent.SelectRetryMaxAttempts -> selectRetryMaxAttempts(intent.attempts)
             is GeneralSettingsIntent.ToggleKeepScreenOn -> toggleKeepScreenOn(intent.enabled)
             is GeneralSettingsIntent.ToggleAdaptiveTabletLayout -> toggleAdaptiveTabletLayout(intent.enabled)
+            is GeneralSettingsIntent.ToggleFloatingWindowAutoLayout -> toggleFloatingWindowAutoLayout(intent.enabled)
         }
     }
 
@@ -82,6 +85,7 @@ class GeneralSettingsViewModel : ComposeMVIViewModel<GeneralSettingsIntent, Gene
             val retryMaxAttempts = XRepo.llmRetryMaxAttempts()
             val keepScreenOn = XRepo.keepScreenOn()
             val adaptiveTabletLayout = XRepo.adaptiveTabletLayout()
+            val floatingWindowAutoLayout = XRepo.floatingWindowAutoLayout()
             val floatingBallEnabled = XRepo.floatingBallEnabled()
             val floatingBallAutoExpand = XRepo.floatingBallAutoExpand()
             val residentNotificationEnabled = XRepo.residentNotificationEnabled()
@@ -94,6 +98,7 @@ class GeneralSettingsViewModel : ComposeMVIViewModel<GeneralSettingsIntent, Gene
                     retryMaxAttempts = retryMaxAttempts,
                     keepScreenOn = keepScreenOn,
                     adaptiveTabletLayout = adaptiveTabletLayout,
+                    floatingWindowAutoLayout = floatingWindowAutoLayout,
                     floatingBallEnabled = floatingBallEnabled,
                     floatingBallAutoExpand = floatingBallAutoExpand,
                     residentNotificationEnabled = residentNotificationEnabled,
@@ -208,6 +213,16 @@ class GeneralSettingsViewModel : ComposeMVIViewModel<GeneralSettingsIntent, Gene
         updateState { copy(adaptiveTabletLayout = enabled) }
         try {
             XRepo.setAdaptiveTabletLayout(enabled)
+        } catch (e: Throwable) {
+            e.printStackTrace()
+            throw e
+        }
+    }
+
+    private suspend fun toggleFloatingWindowAutoLayout(enabled: Boolean) {
+        updateState { copy(floatingWindowAutoLayout = enabled) }
+        try {
+            XRepo.setFloatingWindowAutoLayout(enabled)
         } catch (e: Throwable) {
             e.printStackTrace()
             throw e

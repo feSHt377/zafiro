@@ -541,4 +541,6 @@
     <string name="ui_settings_general_adaptive_tablet_layout_summary">視窗寬度達到平板比例時自動顯示側邊欄並採用橫向排版；關閉後始終保持手機佈局</string>
     <string name="ui_sidebar_recent_conversations">最近對話</string>
     <string name="ui_sidebar_all_conversations">全部對話</string>
+    <string name="ui_settings_general_floating_window_auto_layout">浮窗自動橫向版面</string>
+    <string name="ui_settings_general_floating_window_auto_layout_summary">在系統分割畫面或浮窗中，視窗寬度達到平板比例時自動切換為橫向側邊欄佈局；關閉後僅調整目前佈局的大小</string>
 </resources>

@@ -60,14 +60,32 @@ internal val TabletSidebarMinWindowWidth = 840.dp
 /** 窗口宽度达到该值（dp）后启用紧凑导航栏，适配较窄的横屏浮窗/分屏窗口。 */
 internal val TabletRailMinWindowWidth = 600.dp
 
-/** 窗口短边达到该值（dp）才视为平板比例，避免手机横屏或细长浮窗误入宽屏布局。 */
-internal val TabletMinWindowHeight = 480.dp
-
 /** 平板/宽屏侧边栏宽度。 */
 internal val TabletSidebarWidth = 280.dp
 
 /** 紧凑导航栏宽度。 */
 internal val TabletSidebarCompactWidth = 80.dp
+
+internal enum class TabletLayoutMode { Phone, Rail, Sidebar }
+
+/**
+ * 根据应用窗口宽度与设置决定导航布局（Android 窗口尺寸类：<600dp compact、600–839dp medium、≥840dp expanded）。
+ * 系统分屏/浮窗（inMultiWindow=true）下还受「浮窗自动横板」开关控制：关闭后仅缩放当前手机布局。
+ */
+internal fun resolveTabletLayoutMode(
+    adaptiveTabletLayout: Boolean,
+    floatingWindowAutoLayout: Boolean,
+    inMultiWindow: Boolean,
+    windowWidthDp: Float,
+): TabletLayoutMode {
+    if (!adaptiveTabletLayout) return TabletLayoutMode.Phone
+    if (inMultiWindow && !floatingWindowAutoLayout) return TabletLayoutMode.Phone
+    return when {
+        windowWidthDp >= TabletSidebarMinWindowWidth.value -> TabletLayoutMode.Sidebar
+        windowWidthDp >= TabletRailMinWindowWidth.value -> TabletLayoutMode.Rail
+        else -> TabletLayoutMode.Phone
+    }
+}
 
 /**
  * 主界面平板/宽屏侧边栏：新对话、最近会话列表、全部对话与设置入口。

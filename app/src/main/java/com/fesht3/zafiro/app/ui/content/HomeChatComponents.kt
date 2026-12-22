@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,9 +76,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownHeader
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
+import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownDimens
+import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 import com.niki914.uikit.base.BaseTheme
@@ -210,12 +215,40 @@ fun AssistantOutputText(
     )
     val mathAnnotator = rememberMathAnnotator()
     val mathInlineContent = rememberMathInlineContent(markdownContent)
+    val mdColors = markdownColor(
+        text = MaterialTheme.colorScheme.onSurface,
+        codeBackground = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        inlineCodeBackground = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f),
+        dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        tableBackground = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f),
+    )
+    val mdPadding = markdownPadding(
+        block = 5.dp,
+        list = 2.dp,
+        listItemTop = 3.dp,
+        listItemBottom = 3.dp,
+        listIndent = 12.dp,
+        codeBlock = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        blockQuote = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        blockQuoteText = PaddingValues(vertical = 4.dp),
+        blockQuoteBar = PaddingValues.Absolute(left = 2.dp, top = 3.dp, right = 4.dp, bottom = 3.dp),
+    )
+    val mdDimens = markdownDimens(
+        dividerThickness = 1.dp,
+        codeBackgroundCornerSize = 12.dp,
+        blockQuoteThickness = 3.dp,
+        tableCellPadding = 12.dp,
+        tableCornerSize = 0.dp,
+    )
 
     SelectionContainer(modifier = modifier.fillMaxWidth()) {
         Markdown(
             markdownState = markdownState,
             modifier = Modifier.fillMaxWidth(),
             typography = assistantMarkdownTypography(),
+            colors = mdColors,
+            padding = mdPadding,
+            dimens = mdDimens,
             annotator = mathAnnotator,
             inlineContent = mathInlineContent,
             components = assistantMarkdownComponents(),
@@ -235,6 +268,42 @@ private fun assistantMarkdownComponents(): MarkdownComponents = remember {
         },
         checkbox = { model -> MarkdownCheckBox(model.content, model.node, model.typography.text) },
         paragraph = { model -> MathParagraph(model) },
+        heading1 = { model ->
+            Box(modifier = Modifier.padding(top = 8.dp)) {
+                MarkdownHeader(model.content, model.node, model.typography.h1)
+            }
+        },
+        heading2 = { model ->
+            Box(modifier = Modifier.padding(top = 8.dp)) {
+                MarkdownHeader(model.content, model.node, model.typography.h2)
+            }
+        },
+        heading3 = { model ->
+            Box(modifier = Modifier.padding(top = 4.dp)) {
+                MarkdownHeader(model.content, model.node, model.typography.h3)
+            }
+        },
+        heading4 = { model ->
+            Box(modifier = Modifier.padding(top = 2.dp)) {
+                MarkdownHeader(model.content, model.node, model.typography.h4)
+            }
+        },
+        horizontalRule = {
+            // 横线只做真正的章节分隔：短、居中、低对比，避免模型输出 --- 时像表格线一样割裂正文。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.38f)
+                        .height(1.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                )
+            }
+        },
     )
 }
 
@@ -242,49 +311,49 @@ private fun assistantMarkdownComponents(): MarkdownComponents = remember {
 private fun assistantMarkdownTypography(): MarkdownTypography {
     val scale = LocalMarkdownScale.current
     val bodyStyle = MaterialTheme.typography.bodyLarge.copy(
-        fontSize = ((MaterialTheme.typography.bodyLarge.fontSize.value + 1f) * scale).sp,
-        lineHeight = ((MaterialTheme.typography.bodyLarge.lineHeight.value + 2f) * scale).sp,
+        fontSize = (16.5f * scale).sp,
+        lineHeight = (27f * scale).sp,
     )
     val codeStyle = bodyStyle.copy(
-        fontSize = (15f * scale).sp,
+        fontSize = (14f * scale).sp,
         lineHeight = (22f * scale).sp,
         fontFamily = FontFamily.Monospace,
     )
     val quoteStyle = bodyStyle.copy(
-        fontSize = (16f * scale).sp,
+        fontSize = (15.5f * scale).sp,
         lineHeight = (24f * scale).sp,
-        fontStyle = FontStyle.Italic,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
     )
     return markdownTypography(
         h1 = bodyStyle.copy(
-            fontSize = (18f * scale).sp,
-            lineHeight = (22f * scale).sp,
+            fontSize = (24f * scale).sp,
+            lineHeight = (31f * scale).sp,
             fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2f * scale).sp,
         ),
         h2 = bodyStyle.copy(
-            fontSize = (15f * scale).sp,
-            lineHeight = (20f * scale).sp,
+            fontSize = (20f * scale).sp,
+            lineHeight = (27f * scale).sp,
             fontWeight = FontWeight.SemiBold,
         ),
         h3 = bodyStyle.copy(
-            fontSize = (14f * scale).sp,
-            lineHeight = (19f * scale).sp,
+            fontSize = (17.5f * scale).sp,
+            lineHeight = (25f * scale).sp,
             fontWeight = FontWeight.SemiBold,
         ),
         h4 = bodyStyle.copy(
-            fontSize = (13f * scale).sp,
-            lineHeight = (18f * scale).sp,
+            fontSize = (16.5f * scale).sp,
+            lineHeight = (24f * scale).sp,
             fontWeight = FontWeight.Medium,
         ),
         h5 = bodyStyle.copy(
-            fontSize = (12f * scale).sp,
-            lineHeight = (17f * scale).sp,
+            fontSize = (15.5f * scale).sp,
+            lineHeight = (23f * scale).sp,
             fontWeight = FontWeight.Medium,
         ),
         h6 = bodyStyle.copy(
-            fontSize = (11f * scale).sp,
-            lineHeight = (16f * scale).sp,
+            fontSize = (14.5f * scale).sp,
+            lineHeight = (22f * scale).sp,
             fontWeight = FontWeight.Medium,
         ),
         text = bodyStyle,
@@ -295,7 +364,7 @@ private fun assistantMarkdownTypography(): MarkdownTypography {
         ordered = bodyStyle,
         bullet = bodyStyle,
         list = bodyStyle,
-        table = bodyStyle.copy(fontSize = (16f * scale).sp, lineHeight = (22f * scale).sp),
+        table = bodyStyle.copy(fontSize = (14f * scale).sp, lineHeight = (21f * scale).sp),
     )
 }
 

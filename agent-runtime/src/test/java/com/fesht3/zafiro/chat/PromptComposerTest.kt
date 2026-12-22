@@ -61,6 +61,21 @@ class PromptComposerTest {
         assertTrue(stableIdx < volatileIdx)
     }
 
+    @Test
+    fun compose_alwaysIncludesResponseStyleGuidance() {
+        val defaultPrompt = PromptComposer().compose(
+            PromptComposerInput(additionalInstructions = "")
+        ).finalSystemPrompt
+        val customPrompt = PromptComposer().compose(
+            PromptComposerInput(additionalInstructions = "You are a custom assistant.")
+        ).finalSystemPrompt
+
+        assertTrue(defaultPrompt.contains(PromptComposer.RESPONSE_STYLE_GUIDANCE))
+        assertTrue(customPrompt.contains(PromptComposer.RESPONSE_STYLE_GUIDANCE))
+        assertTrue(PromptComposer.RESPONSE_STYLE_GUIDANCE.contains("LaTeX"))
+        assertTrue(PromptComposer.RESPONSE_STYLE_GUIDANCE.contains("concise"))
+    }
+
     // --- Memory section (volatile tier) ---
 
     @Test

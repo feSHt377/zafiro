@@ -64,6 +64,9 @@ internal data class AppStateSettings(
     /** 窗口宽度达到平板阈值时，是否自动切换为侧边栏宽屏布局。 */
     @SerialName("adaptive_tablet_layout")
     val adaptiveTabletLayout: Boolean = true,
+    /** 系统分屏/浮窗中窗口达到平板宽度时，是否自动切换为横板侧边栏布局。 */
+    @SerialName("floating_window_auto_layout")
+    val floatingWindowAutoLayout: Boolean = true,
 )
 
 internal object AppStateSettingsCodec {

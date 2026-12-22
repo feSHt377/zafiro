@@ -60,10 +60,9 @@ import com.fesht3.zafiro.app.R
 import com.fesht3.zafiro.app.share.IncomingShare
 import com.fesht3.zafiro.app.ui.content.HomeTabletSidebar
 import com.fesht3.zafiro.app.ui.content.LocalTabletSidebarActive
-import com.fesht3.zafiro.app.ui.content.TabletSidebarMinWindowWidth
-import com.fesht3.zafiro.app.ui.content.TabletRailMinWindowWidth
-import com.fesht3.zafiro.app.ui.content.TabletMinWindowHeight
 import com.fesht3.zafiro.app.ui.content.TabletSidebarCompactWidth
+import com.fesht3.zafiro.app.ui.content.TabletLayoutMode
+import com.fesht3.zafiro.app.ui.content.resolveTabletLayoutMode
 import com.fesht3.zafiro.app.ui.content.TabletSidebarWidth
 import com.fesht3.zafiro.app.ui.model.AppLaunchDecision
 import com.fesht3.zafiro.app.ui.model.home.HomeChatIntent
@@ -91,6 +90,7 @@ fun ZafiroApp(
     launchDecision: AppLaunchDecision,
     incomingShare: IncomingShare? = null,
     onIncomingShareConsumed: (Long) -> Unit = {},
+    inMultiWindow: Boolean = false,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -99,6 +99,7 @@ fun ZafiroApp(
     val themePrefs = ThemeController.prefs
     val isDarkTheme = themePrefs.resolveDarkTheme(systemDarkTheme)
     val adaptiveTabletLayout by XRepo.adaptiveTabletLayoutSetting.collectAsState()
+    val floatingWindowAutoLayout by XRepo.floatingWindowAutoLayoutSetting.collectAsState()
     val actionIconTint = if (isDarkTheme) Color.White else Color.Black
     val rootBackToHomeWindowMillis = 2_000L
     val rootBackToHomeHint = stringResource(R.string.ui_root_back_to_home_hint)
@@ -324,12 +325,15 @@ fun ZafiroApp(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val tabletLikeWindow = maxWidth >= TabletRailMinWindowWidth &&
-            maxHeight >= TabletMinWindowHeight
-        val showTabletNavigation = adaptiveTabletLayout &&
-            tabletLikeWindow &&
+        val layoutMode = resolveTabletLayoutMode(
+            adaptiveTabletLayout = adaptiveTabletLayout,
+            floatingWindowAutoLayout = floatingWindowAutoLayout,
+            inMultiWindow = inMultiWindow,
+            windowWidthDp = maxWidth.value,
+        )
+        val showTabletNavigation = layoutMode != TabletLayoutMode.Phone &&
             controller.stack.any { it.page == HomePage }
-        val fullSidebar = showTabletNavigation && maxWidth >= TabletSidebarMinWindowWidth
+        val fullSidebar = layoutMode == TabletLayoutMode.Sidebar
         ZafiroTheme(themePrefs) {
             CompositionLocalProvider(LocalTabletSidebarActive provides showTabletNavigation) {
                 Row(modifier = Modifier.fillMaxSize()) {

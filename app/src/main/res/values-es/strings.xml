@@ -557,4 +557,6 @@
     <string name="ui_settings_general_adaptive_tablet_layout_summary">Mostrar automáticamente la barra lateral y el diseño horizontal cuando el ancho de la ventana alcance el de una tablet. Desactívalo para mantener el diseño de teléfono.</string>
     <string name="ui_sidebar_recent_conversations">Conversaciones recientes</string>
     <string name="ui_sidebar_all_conversations">Todas las conversaciones</string>
+    <string name="ui_settings_general_floating_window_auto_layout">Diseño horizontal automático en ventanas flotantes</string>
+    <string name="ui_settings_general_floating_window_auto_layout_summary">En ventanas flotantes o en pantalla dividida, cambiar automáticamente al diseño horizontal con barra lateral cuando la ventana alcance el ancho de una tablet. Desactívalo para conservar el diseño actual al redimensionar.</string>
 </resources>

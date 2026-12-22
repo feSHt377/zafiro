@@ -344,6 +344,18 @@ class SettingsDomainCodecsTest {
     }
 
     @Test
+    fun appStateFloatingWindowAutoLayoutDefaultsOnAndRoundTrips() {
+        assertTrue(AppStateSettingsCodec.parse("""{}""").floatingWindowAutoLayout)
+
+        val state = AppStateSettings(floatingWindowAutoLayout = false)
+        val json = AppStateSettingsCodec.encode(state)
+        val parsed = AppStateSettingsCodec.parse(json)
+
+        assertFalse(parsed.floatingWindowAutoLayout)
+        assertEquals(false, jsonObject(json)["floating_window_auto_layout"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test
     fun appStateIgnoresLegacyDeadKeys() {
         val legacy =
             """{"onboarding_completed":true,"startup_assistant_ui":"chat_only","last_opened_agent_id":"main","language_tag":"zh-CN"}"""

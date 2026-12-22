@@ -556,4 +556,6 @@
     <string name="ui_settings_general_adaptive_tablet_layout_summary">窗口宽度达到平板比例时自动显示侧边栏并采用横屏排版；关闭后始终保持手机布局</string>
     <string name="ui_sidebar_recent_conversations">最近对话</string>
     <string name="ui_sidebar_all_conversations">全部对话</string>
+    <string name="ui_settings_general_floating_window_auto_layout">浮窗自动横板</string>
+    <string name="ui_settings_general_floating_window_auto_layout_summary">在系统分屏或浮窗中，窗口宽度达到平板比例时自动切换为横板侧边栏布局；关闭后仅调整当前布局的大小</string>
 </resources>

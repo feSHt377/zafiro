@@ -37,6 +37,7 @@ private const val IDLE_TIMEOUT_ROW_ID = "general.idle_timeout"
 private const val RETRY_ATTEMPTS_ROW_ID = "general.retry_attempts"
 private const val KEEP_SCREEN_ON_ROW_ID = "general.keep_screen_on"
 private const val ADAPTIVE_TABLET_LAYOUT_ROW_ID = "general.adaptive_tablet_layout"
+private const val FLOATING_WINDOW_AUTO_LAYOUT_ROW_ID = "general.floating_window_auto_layout"
 
 private const val LANGUAGE_TAG_ZH_CN = "zh-CN"
 private const val LANGUAGE_TAG_ZH_TW = "zh-TW"
@@ -114,6 +115,12 @@ fun GeneralSettingsContent(
                         title = stringResource(R.string.ui_settings_general_adaptive_tablet_layout),
                         summary = stringResource(R.string.ui_settings_general_adaptive_tablet_layout_summary),
                         checked = uiState.adaptiveTabletLayout,
+                    ),
+                    SettingsRowSpec.Toggle(
+                        id = FLOATING_WINDOW_AUTO_LAYOUT_ROW_ID,
+                        title = stringResource(R.string.ui_settings_general_floating_window_auto_layout),
+                        summary = stringResource(R.string.ui_settings_general_floating_window_auto_layout_summary),
+                        checked = uiState.floatingWindowAutoLayout,
                     ),
                 ),
             ),
@@ -205,6 +212,7 @@ fun GeneralSettingsContent(
                         ALWAYS_SHOW_ACTIONS_ROW_ID -> viewModel.sendIntent(GeneralSettingsIntent.ToggleAlwaysShowMessageActions(action.checked))
                         KEEP_SCREEN_ON_ROW_ID -> viewModel.sendIntent(GeneralSettingsIntent.ToggleKeepScreenOn(action.checked))
                         ADAPTIVE_TABLET_LAYOUT_ROW_ID -> viewModel.sendIntent(GeneralSettingsIntent.ToggleAdaptiveTabletLayout(action.checked))
+                        FLOATING_WINDOW_AUTO_LAYOUT_ROW_ID -> viewModel.sendIntent(GeneralSettingsIntent.ToggleFloatingWindowAutoLayout(action.checked))
                     }
 
                 else -> Unit

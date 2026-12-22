@@ -88,6 +88,7 @@ object XRepo {
         residentNotificationEnabledField.flow.value = false
         floatingBallAutoExpandField.flow.value = true
         adaptiveTabletLayoutField.flow.value = true
+        floatingWindowAutoLayoutField.flow.value = true
         markdownScaleField.flow.value = MARKDOWN_SCALE_DEFAULT
     }
 
@@ -394,6 +395,20 @@ object XRepo {
     suspend fun adaptiveTabletLayout(): Boolean = adaptiveTabletLayoutField.get()
 
     suspend fun setAdaptiveTabletLayout(value: Boolean) = adaptiveTabletLayoutField.set(value)
+
+    /** 系统分屏/浮窗自动横板模式：开启后窗口宽度达到平板断点即切换布局，关闭后只缩放当前布局。 */
+    private val floatingWindowAutoLayoutField = ReactiveAppStateField(
+        default = true,
+        select = { floatingWindowAutoLayout },
+        update = { copy(floatingWindowAutoLayout = it) },
+    )
+    val floatingWindowAutoLayoutSetting: MutableStateFlow<Boolean>
+        get() = floatingWindowAutoLayoutField.flow
+
+    suspend fun floatingWindowAutoLayout(): Boolean = floatingWindowAutoLayoutField.get()
+
+    suspend fun setFloatingWindowAutoLayout(value: Boolean) =
+        floatingWindowAutoLayoutField.set(value)
 
     /** 消息操作行常显开关的进程内热更新通道：读时回填初值，写时同步。 */
     private val alwaysShowMessageActionsField = ReactiveAppStateField(

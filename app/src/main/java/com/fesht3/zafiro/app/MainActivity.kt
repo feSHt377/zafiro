@@ -1,6 +1,7 @@
 package com.fesht3.zafiro.app
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -29,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 class MainActivity : AppCompatActivity() {
     /** 待消费的分享内容；ZafiroApp 读它并经 onIncomingShareConsumed 回执清空。 */
     private val pendingShare = mutableStateOf<IncomingShare?>(null)
+    private val inMultiWindow = mutableStateOf(false)
 
     private fun applyLanguageTag(tag: String) {
         // 始终显式设置：空 tag = 清除应用内语言，回落系统；否则用户指定优先
@@ -51,6 +53,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inMultiWindow.value = isInMultiWindowMode
         // 只在冷启动解析：重建（配置变化等）沿用已消费状态，不重复投递同一份分享
         if (savedInstanceState == null) {
             pendingShare.value = IncomingShare.parse(this, intent)
@@ -77,6 +80,7 @@ class MainActivity : AppCompatActivity() {
                 startupAssistantUi = startupAssistantUi,
                 launchDecision = launchDecision,
                 incomingShare = pendingShare.value,
+                inMultiWindow = inMultiWindow.value,
                 onIncomingShareConsumed = { id ->
                     if (pendingShare.value?.id == id) pendingShare.value = null
                 },
@@ -90,6 +94,11 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         // 应用已在前台/后台时再次分享：用新内容替换待消费槽
         pendingShare.value = IncomingShare.parse(this, intent)
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindow: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindow, newConfig)
+        inMultiWindow.value = isInMultiWindow
     }
 
     /**

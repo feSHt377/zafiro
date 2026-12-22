@@ -557,4 +557,6 @@
     <string name="ui_settings_general_adaptive_tablet_layout_summary">Show the sidebar and wide layout automatically when the window reaches tablet width. Turn off to keep the phone layout.</string>
     <string name="ui_sidebar_recent_conversations">Recent conversations</string>
     <string name="ui_sidebar_all_conversations">All conversations</string>
+    <string name="ui_settings_general_floating_window_auto_layout">Auto landscape layout in floating windows</string>
+    <string name="ui_settings_general_floating_window_auto_layout_summary">In system split-screen or floating windows, switch to the landscape sidebar layout automatically when the window becomes tablet-wide. Turn off to keep the current layout while resizing.</string>
 </resources>
